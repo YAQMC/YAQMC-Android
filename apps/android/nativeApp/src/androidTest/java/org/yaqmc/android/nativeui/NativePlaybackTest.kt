@@ -2,7 +2,9 @@ package org.yaqmc.android.nativeui
 
 import android.app.Application
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.os.Looper
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
@@ -24,6 +27,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
@@ -139,9 +143,13 @@ class NativePlaybackTest {
 
     @Test fun playerPagesFollowTheFingerAndTabChangesAnimate() {
         core.lyricDocument = JSONObject("""{"songId":"same-song","syncMode":"line","lines":[
-            {"startMs":0,"endMs":5000,"text":"Current lyric"}]}""")
-        install("player")
+            {"startMs":0,"endMs":5000,"text":"听见城市慢慢安静下来"}]}""")
+        install("player", chinese = true)
+        compose.onNodeWithText("封面").assertIsDisplayed()
+        compose.onNodeWithText("歌词").assertIsDisplayed()
         val cover = compose.onNodeWithTag("player-cover").getUnclippedBoundsInRoot()
+        val indicator = compose.onNodeWithTag("player-tab-indicator")
+        val coverIndicator = indicator.getUnclippedBoundsInRoot().left
         compose.mainClock.autoAdvance = false
         try {
             compose.onNodeWithTag("player-pages").performTouchInput {
@@ -153,6 +161,8 @@ class NativePlaybackTest {
             val dragged = compose.onNodeWithTag("player-cover").getUnclippedBoundsInRoot()
             assertTrue("The cover follows the horizontal drag", dragged.left < cover.left - 20.dp)
             assertTrue("The cover remains partially visible during the drag", dragged.right > 0.dp)
+            val draggedIndicator = indicator.getUnclippedBoundsInRoot().left
+            assertTrue("The tab indicator follows the drag", draggedIndicator > coverIndicator + 1.dp)
             compose.onNodeWithTag("player-pages").performTouchInput {
                 moveTo(Offset(width * 0.1f, height * 0.3f), delayMillis = 100)
                 up()
@@ -160,12 +170,16 @@ class NativePlaybackTest {
             compose.mainClock.advanceTimeByFrame()
             compose.mainClock.advanceTimeBy(1500)
             compose.onNodeWithTag("player-tab-lyrics").assertIsSelected()
+            compose.onNodeWithText("听见城市慢慢安静下来").assertIsDisplayed()
+            val lyricsIndicator = indicator.getUnclippedBoundsInRoot().left
+            assertTrue("The indicator has further to travel after the drag", lyricsIndicator > draggedIndicator)
             compose.onNodeWithTag("player-tab-cover").performClick()
             compose.mainClock.advanceTimeByFrame()
             compose.mainClock.advanceTimeBy(96)
             val returning = compose.onNodeWithTag("player-cover").getUnclippedBoundsInRoot()
             assertTrue("Tab selection animates through an intermediate position", returning.left < cover.left - 1.dp)
             assertTrue("The cover enters the viewport during the animation", returning.right > 0.dp)
+            assertTrue("The tab indicator follows the tap animation", indicator.getUnclippedBoundsInRoot().left in coverIndicator..lyricsIndicator)
             capture("player-page-transition")
             compose.mainClock.advanceTimeBy(1500)
             compose.onNodeWithTag("player-tab-cover").assertIsSelected()
@@ -322,6 +336,100 @@ class NativePlaybackTest {
             compose.mainClock.advanceTimeBy(500)
             compose.onNodeWithTag("player-surface").assertDoesNotExist()
             assertFalse(core.calls.any { it.first.startsWith("player_") })
+        } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun playerArtworkExpandsFromTheMiniPlayerAndReturnsToIt() {
+        val image = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        image.eraseColor(android.graphics.Color.MAGENTA)
+        val output = ByteArrayOutputStream()
+        image.compress(Bitmap.CompressFormat.PNG, 100, output)
+        core.artwork = "data:image/png;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        install("library", chinese = true)
+        compose.waitUntil(5000) { playerArtworkBounds() != null }
+        val mini = checkNotNull(playerArtworkBounds())
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("mini-player-open").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeBy(128)
+            capture("cover-expanding-from-mini")
+            val opening = checkNotNull(playerArtworkBounds()) { "展开中途应仍然看得见封面" }
+            compose.mainClock.advanceTimeBy(450)
+            compose.onNodeWithText("封面").assertIsDisplayed()
+            val full = checkNotNull(playerArtworkBounds())
+            assertTrue(opening.width > mini.width + 8 && opening.width < full.width - 8)
+            assertTrue(opening.center.y < mini.center.y && opening.center.y > full.center.y)
+
+            compose.onNodeWithContentDescription("收起播放器").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeBy(128)
+            capture("cover-returning-to-mini")
+            val closing = checkNotNull(playerArtworkBounds()) { "收起中途应仍然看得见封面" }
+            assertTrue(closing.width > mini.width + 8 && closing.width < full.width - 8)
+            assertTrue(closing.center.y < mini.center.y && closing.center.y > full.center.y)
+            compose.mainClock.advanceTimeBy(450)
+            compose.onNodeWithTag("mini-player-open").assertIsDisplayed()
+            assertEquals(mini, playerArtworkBounds())
+            assertFalse(core.calls.any { it.first.startsWith("player_") })
+        } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun queuePanelShowsIntermediateFramesAndReturnsToThePlayer() {
+        install("player", chinese = true)
+        compose.runOnIdle { model.setAppearance(model.preferences.value.appearance.copy(fontScale = 130)) }
+        compose.waitUntil(5000) { model.preferences.value.appearance.fontScale == 130 }
+        val source = compose.onNodeWithTag("player-surface")
+        val queue = compose.onNodeWithTag("queue-surface")
+        val top = source.getUnclippedBoundsInRoot().top
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("播放队列").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeBy(32)
+            source.assertIsDisplayed()
+            compose.mainClock.advanceTimeBy(64)
+            val entering = queue.getUnclippedBoundsInRoot().top
+            assertTrue("Queue should still be entering", entering > top + 1.dp)
+            capture("queue-panel-opening")
+            compose.mainClock.advanceTimeBy(400)
+            assertEquals(top, queue.getUnclippedBoundsInRoot().top)
+            source.assertDoesNotExist()
+            compose.onNodeWithText("播放队列 · 4").assertIsDisplayed()
+            compose.onNodeWithText("归途", useUnmergedTree = true).assertIsDisplayed()
+
+            compose.onNodeWithContentDescription("返回").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeBy(64)
+            assertTrue("Queue should be sliding down", queue.getUnclippedBoundsInRoot().top > top + 1.dp)
+            capture("queue-panel-closing")
+            compose.mainClock.advanceTimeBy(400)
+            queue.assertDoesNotExist()
+            assertEquals(top, source.getUnclippedBoundsInRoot().top)
+            assertFalse(core.calls.any { it.first.startsWith("player_") })
+        } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun browsingTransitionMovesOnlyThePageContent() {
+        install("home", chinese = true)
+        val title = compose.onNodeWithTag("page-title")
+        val titleBounds = title.getUnclippedBoundsInRoot()
+        val navigation = compose.onNodeWithTag("nav-library")
+        val navigationBounds = navigation.getUnclippedBoundsInRoot()
+        val destination = compose.onNodeWithTag("library-list")
+        compose.mainClock.autoAdvance = false
+        try {
+            navigation.performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeBy(48)
+            val movingTop = destination.getUnclippedBoundsInRoot().top
+            assertEquals(titleBounds.top, title.getUnclippedBoundsInRoot().top)
+            assertEquals(navigationBounds, navigation.getUnclippedBoundsInRoot())
+            capture("library-page-entering")
+            compose.mainClock.advanceTimeBy(300)
+            assertTrue("The incoming content settles upward", movingTop > destination.getUnclippedBoundsInRoot().top)
+            title.assertTextEquals("媒体库")
+            compose.onNodeWithText("我的歌单").assertIsDisplayed()
         } finally { compose.mainClock.autoAdvance = true }
     }
 
@@ -646,9 +754,11 @@ class NativePlaybackTest {
         assertFalse(core.calls.any { it.first == "player_play_tracks" })
     }
 
-    private fun install(route: String) {
+    private fun install(route: String, chinese: Boolean = false) {
         compose.runOnUiThread {
+            core.chinese = chinese
             model = NativeViewModel(compose.activity.application as Application, core)
+            if (chinese) model.setLanguage("zh-CN")
             model.navigate(NativeRoute(route), root = true)
             model.onCoreEvent(1, "player://snapshot", core.snapshot().toString())
         }
@@ -665,6 +775,27 @@ class NativePlaybackTest {
         compose.onNodeWithTag("player-preset-layout").performClick()
     }
     private fun awaitCall(method: String) = compose.waitUntil(5000) { core.calls.any { it.first == method } }
+    private fun playerArtworkBounds(): Rect? {
+        // Inspect the pixels because Compose draws the flying cover in an overlay outside its semantics bounds.
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        var left = pixels.width
+        var top = pixels.height
+        var right = -1
+        var bottom = -1
+        for (y in 0 until pixels.height step 2) {
+            for (x in 0 until pixels.width step 2) {
+                val color = pixels[x, y]
+                if (color.red - color.green > 0.55f && color.blue - color.green > 0.55f) {
+                    left = minOf(left, x)
+                    top = minOf(top, y)
+                    right = maxOf(right, x)
+                    bottom = maxOf(bottom, y)
+                }
+            }
+        }
+        return if (right < 0) null else Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+    }
+
     private fun capture(name: String) {
         compose.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -677,6 +808,7 @@ class NativePlaybackTest {
         var lyricDocument = JSONObject()
         var preview = false
         var artwork = ""
+        var chinese = false
         var override: (suspend (String, JSONObject) -> JSONObject?)? = null
         override suspend fun invoke(method: String, params: JSONObject, host: Boolean): Any? {
             calls += method to JSONObject(params.toString())
@@ -690,7 +822,10 @@ class NativePlaybackTest {
             }
         }
         fun snapshot(): JSONObject {
-            val tracks = JSONArray(listOf(song("same-song", "Current song"), song("second", "Second song"), song("same-song", "Current song"), song("last", "Last song")))
+            val currentTitle = if (chinese) "沿着海岸线等一场日落" else "Current song"
+            val secondTitle = if (chinese) "山海之间" else "Second song"
+            val lastTitle = if (chinese) "归途" else "Last song"
+            val tracks = JSONArray(listOf(song("same-song", currentTitle), song("second", secondTitle), song("same-song", currentTitle), song("last", lastTitle)))
             val entries = JSONArray((0..3).map { JSONObject().put("id", "e$it").put("track", tracks.getJSONObject(it)) })
             return JSONObject().put("queue", tracks).put("queueEntries", entries).put("currentIndex", 0).put("currentQueueEntryId", "e0")
                 .put("upcomingQueueEntryIds", JSONArray(listOf("e2", "e3", "e1"))).put("playbackOrder", "shuffle").put("primaryPlaybackMode", "shuffle")
@@ -701,11 +836,15 @@ class NativePlaybackTest {
                     {"quality":"high","entitlement":"unknown","resource":"unknown","client":"supported"}]}"""))
         }
         private fun song(id: String, title: String) = JSONObject("""{"artists":[{"id":"artist","name":"Fixture artist"}],"album":{"id":"album","title":"Fixture album"},"durationMs":120000,"provider":{"providerId":"qqmusic","trackId":"$id"}}""").put("id", id).put("title", title).apply {
+            if (artwork.isNotBlank()) put("artwork", JSONObject().put("src", artwork))
+            if (chinese) {
+                getJSONArray("artists").getJSONObject(0).put("name", "城市电台")
+                getJSONObject("album").put("title", "夜航手记")
+            }
             if (preview) {
                 put("title", "倒数")
                 getJSONArray("artists").getJSONObject(0).put("name", "G.E.M.邓紫棋")
                 getJSONObject("album").put("title", "另一个童话")
-                put("artwork", JSONObject().put("src", artwork))
             }
         }
     }

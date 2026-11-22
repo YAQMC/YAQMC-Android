@@ -41,14 +41,21 @@ import org.yaqmc.android.R
 
 @UnstableApi
 @Composable
-internal fun MiniPlayer(model: NativeViewModel, share: (Track) -> Unit) {
+internal fun MiniPlayer(
+    model: NativeViewModel,
+    share: (Track) -> Unit,
+    openPlayer: () -> Unit = model::openPlayer,
+    sharedArtwork: (@Composable (Track) -> Modifier)? = null,
+    movingCover: coil3.Image? = null,
+) {
     val player by model.player.collectAsStateWithLifecycle()
     val current = player.current ?: return
     Surface(Modifier.pluginRegion(model, "player-bar"), color = pluginRegionColor(model, "player-bar", MaterialTheme.colorScheme.surface), tonalElevation = 3.dp) {
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clickable { model.openPlayer() }.testTag("mini-player-open"), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(current.artwork, Modifier.size(44.dp))
+                Row(Modifier.weight(1f).clickable(onClick = openPlayer).testTag("mini-player-open"), verticalAlignment = Alignment.CenterVertically) {
+                val artworkModifier = sharedArtwork?.invoke(current) ?: Modifier
+                Artwork(playerCoverImage(current.artwork), artworkModifier.size(44.dp).testTag("mini-player-artwork"), movingCover = movingCover)
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     Text(current.title.ifBlank { stringResource(R.string.native_unknown_song) }, style = pluginTextStyle(model, MaterialTheme.typography.bodyLarge), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(current.artists, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

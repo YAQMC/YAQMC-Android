@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
@@ -31,9 +32,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.yaqmc.android.R
@@ -44,6 +49,8 @@ import org.yaqmc.android.R
 internal fun NowPlaying(
     model: NativeViewModel, share: (Track) -> Unit, pager: PagerState,
     presetLayout: Boolean, selectPresetLayout: (Boolean) -> Unit,
+    sharedArtwork: (@Composable (Track) -> Modifier)? = null,
+    movingCover: coil3.Image? = null,
 ) {
     val player by model.player.collectAsStateWithLifecycle()
     val lyrics by model.lyrics.collectAsStateWithLifecycle()
@@ -60,21 +67,7 @@ internal fun NowPlaying(
             IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }, modifier = Modifier.testTag("player-collapse")) {
                 Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.native_player_collapse), Modifier.size(30.dp))
             }
-            Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.Center) {
-                listOf("cover" to R.string.native_player_cover, "lyrics" to R.string.native_player_lyrics).forEachIndexed { index, (value, label) ->
-                    val selected = if (presetLayout) index == 1 else pager.targetPage == index
-                    Column(Modifier.selectable(selected, role = Role.Tab, onClick = { selectPage(index) })
-                        .testTag("player-tab-$value").padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.height(46.dp), contentAlignment = Alignment.Center) {
-                            Text(stringResource(label), style = MaterialTheme.typography.titleSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (selected) 1f else 0.55f))
-                        }
-                        Box(Modifier.width(16.dp).height(2.dp).background(
-                            if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, CircleShape))
-                    }
-                }
-            }
+            PlayerTabs(pager, presetLayout, selectPage, Modifier.weight(1f))
             if (track != null) TrackMenu(track, model, share, playbackOptions = true, presetLayout = { selectPresetLayout(true) })
             else Spacer(Modifier.size(48.dp))
         }
@@ -84,13 +77,14 @@ internal fun NowPlaying(
         } else if (presetLayout) {
             PresetNowPlaying(model, share)
         } else HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("player-pages")) { page ->
+            val artworkModifier = if (pager.settledPage == page) sharedArtwork?.invoke(track) ?: Modifier else Modifier
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val availableHeight = maxHeight
                 val landscape = maxWidth >= 600.dp && maxWidth > maxHeight
                 if (page == 1) {
                     val header: @Composable (Modifier) -> Unit = { modifier ->
                         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-                            Artwork(track.artwork, Modifier.size(48.dp).clickable { selectPage(0) })
+                            Artwork(playerCoverImage(track.artwork), artworkModifier.size(48.dp).clickable { selectPage(0) }, movingCover = movingCover)
                             Box(Modifier.weight(1f).padding(start = 14.dp)) { PlayerMetadata(track, model, compact = true) }
                             PlayerFavorite(track, model)
                         }
@@ -123,7 +117,7 @@ internal fun NowPlaying(
                 } else if (landscape) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                        PlayerCover(track, Modifier.weight(1f).fillMaxHeight()) { selectPage(1) }
+                        PlayerCover(track, Modifier.weight(1f).fillMaxHeight(), artworkModifier, movingCover) { selectPage(1) }
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Bottom) {
                                 PlayerSongInfo(track, player, model)
@@ -134,7 +128,7 @@ internal fun NowPlaying(
                 } else {
                     val horizontalPadding = if (maxWidth < 360.dp) 20.dp else 28.dp
                     Column(Modifier.widthIn(max = 480.dp).fillMaxSize().align(Alignment.Center).padding(horizontal = horizontalPadding).padding(bottom = 20.dp)) {
-                        PlayerCover(track, Modifier.weight(1f).fillMaxWidth()) { selectPage(1) }
+                        PlayerCover(track, Modifier.weight(1f).fillMaxWidth(), artworkModifier, movingCover) { selectPage(1) }
                         // Metadata can scroll at large font sizes; playback controls keep their position.
                         Column(Modifier.heightIn(max = availableHeight * 0.38f).verticalScroll(rememberScrollState()).testTag("player-main-controls")) {
                             PlayerSongInfo(track, player, model)
@@ -150,6 +144,43 @@ internal fun NowPlaying(
 }
 
 @Composable
+private fun PlayerTabs(pager: PagerState, presetLayout: Boolean, selectPage: (Int) -> Unit, modifier: Modifier) {
+    Layout(modifier = modifier.selectableGroup(), content = {
+        listOf("cover" to R.string.native_player_cover, "lyrics" to R.string.native_player_lyrics).forEachIndexed { index, (value, label) ->
+            val selected = if (presetLayout) index == 1 else pager.targetPage == index
+            Column(Modifier.selectable(selected, role = Role.Tab, onClick = { selectPage(index) })
+                .testTag("player-tab-$value").padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.height(46.dp).widthIn(min = 16.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(label), style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (selected) 1f else 0.55f))
+                }
+                Spacer(Modifier.height(2.dp))
+            }
+        }
+        Box(Modifier.size(16.dp, 2.dp).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("player-tab-indicator"))
+    }) { measurables, constraints ->
+        val tabConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val cover = measurables[0].measure(tabConstraints)
+        val lyrics = measurables[1].measure(tabConstraints.offset(horizontal = -cover.width))
+        val indicator = measurables[2].measure(tabConstraints)
+        val tabWidth = cover.width + lyrics.width
+        val width = constraints.constrainWidth(tabWidth)
+        val height = constraints.constrainHeight(maxOf(cover.height, lyrics.height))
+        val start = ((width - tabWidth) / 2f).roundToInt()
+
+        layout(width, height) {
+            cover.placeRelative(start, 0)
+            lyrics.placeRelative(start + cover.width, 0)
+            // Read the pager offset during placement so dragging doesn't recompose the tabs.
+            val page = if (presetLayout) 1f else (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+            val center = start + cover.width / 2f + page * tabWidth / 2f
+            indicator.placeRelative((center - indicator.width / 2f).roundToInt(), height - indicator.height)
+        }
+    }
+}
+
+@Composable
 internal fun PlayerBackdrop(settings: NativeAppearancePreferences, artwork: String?, modifier: Modifier = Modifier) {
     Box(modifier) {
         NativeBackdrop(if (settings.background == "default") settings.copy(background = "artwork", influence = 65) else settings,
@@ -160,13 +191,13 @@ internal fun PlayerBackdrop(settings: NativeAppearancePreferences, artwork: Stri
 }
 
 @Composable
-private fun PlayerCover(track: Track, modifier: Modifier, showLyrics: () -> Unit) {
+private fun PlayerCover(track: Track, modifier: Modifier, artworkModifier: Modifier, movingCover: coil3.Image?, showLyrics: () -> Unit) {
     val label = stringResource(R.string.native_player_show_lyrics)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, (maxHeight - 40.dp).coerceAtLeast(0.dp), 380.dp)
-        Artwork(track.artwork, Modifier.size(side).shadow(18.dp, RoundedCornerShape(20.dp))
+        Artwork(playerCoverImage(track.artwork), artworkModifier.size(side).shadow(18.dp, RoundedCornerShape(20.dp))
             .clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = label, onClick = showLyrics)
-            .semantics { contentDescription = label }.testTag("player-cover"))
+            .semantics { contentDescription = label }.testTag("player-cover"), movingCover = movingCover)
     }
 }
 

@@ -7,12 +7,20 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,9 +37,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -48,7 +59,12 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowCompat
 import androidx.media3.common.util.UnstableApi
+import coil3.Image as CoilImage
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.asPainter
+import coil3.memory.MemoryCache
+import coil3.request.ImageRequest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.yaqmc.android.AndroidStartupDiagnostics
@@ -74,12 +90,13 @@ internal fun NativeApp(model: NativeViewModel, login: (String) -> Unit, share: (
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @UnstableApi
 @Composable
 private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: (Track, SongShareKind) -> Unit, reportDrawn: () -> Unit,
     startupDiagnostics: AndroidStartupDiagnostics?,
 ) {
+    val context = LocalContext.current
     val preferences by model.preferences.collectAsStateWithLifecycle()
     val account by model.account.collectAsStateWithLifecycle()
     val route by model.route.collectAsStateWithLifecycle()
@@ -91,11 +108,33 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
     val pageStates = rememberSaveableStateHolder()
     val savedPages = remember { linkedSetOf<String>() }
     var playerPresetLayout by rememberSaveable { mutableStateOf(false) }
+    var playerOrigin by remember { mutableStateOf<NativeRoute?>(null) }
     val openShare: (Track) -> Unit = { shareTrack = it }
     val systemDark = isSystemInDarkTheme()
     val dark = preferences.isDark(systemDark)
     val view = LocalView.current
-    val routeTransition = updateTransition(route, label = "player-transition")
+    val routeTransition = updateTransition(route, label = "listening-panels")
+    val queueTravel = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val fromDepth = routeTransition.currentState.panelDepth
+    val toDepth = route.panelDepth
+    val coverSource = artwork
+    val hasSharedArtwork = !artwork.isNullOrBlank() && !playerPresetLayout && !playerPager.isScrollInProgress
+    val linkedArtwork = hasSharedArtwork && isMiniPlayerTransition(routeTransition.currentState, route, playerOrigin)
+    val movingCover = remember(context, coverSource, linkedArtwork) {
+        coverSource?.takeIf { linkedArtwork }?.let {
+            SingletonImageLoader.get(context).memoryCache?.get(MemoryCache.Key(it))?.image
+        }
+    }
+    val shareArtworkOnRoute = hasSharedArtwork && (fromDepth == toDepth || movingCover != null)
+    LaunchedEffect(routeTransition.currentState, route) {
+        if (routeTransition.currentState == route && route == playerOrigin) playerOrigin = null
+    }
+    val sharedPlayerBackdrop = fromDepth > 0 && toDepth > 0
+    val playerBackdrop = remember {
+        movableContentOf<NativeAppearancePreferences, String?, Modifier> { settings, image, modifier ->
+            PlayerBackdrop(settings, image, modifier)
+        }
+    }
     val homeArtworkViewport = remember(route, view, startupDiagnostics) {
         startupDiagnostics?.takeIf { route.kind == "home" && !it.homeArtworkDrawn }?.let { diagnostics ->
             HomeArtworkViewport(diagnostics) {
@@ -127,16 +166,49 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         val pluginNotice = pluginContributions.optJSONObject("notice")
         LaunchedEffect(pluginNotice?.optLong("id")) { pluginNotice?.text("message")?.takeIf(String::isNotBlank)?.let { snack.showSnackbar(it) } }
         Box(Modifier.fillMaxSize()) {
-        NativeBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
+        // Player and queue share a stationary artwork layer instead of blurring two covers during the transition.
+        if (sharedPlayerBackdrop) playerBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
+        else NativeBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
+        SharedTransitionLayout(Modifier.fillMaxSize()) {
+        val sharedScope = this
         routeTransition.AnimatedContent(modifier = Modifier.fillMaxSize(),
-            contentKey = { it.kind == "player" },
+            contentKey = { it.panelDepth },
             transitionSpec = {
+                val from = initialState.panelDepth
+                val to = targetState.panelDepth
                 (when {
-                    targetState.kind == "player" -> slideInVertically(tween(320)) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished
-                    initialState.kind == "player" -> EnterTransition.None togetherWith slideOutVertically(tween(280)) { it }
+                    to > from && targetState.kind == "queue" -> {
+                        val enter = slideInVertically(tween(120, delayMillis = 60, easing = PageEnterEasing)) { queueTravel } +
+                            fadeIn(tween(120, delayMillis = 60, easing = PageEnterEasing))
+                        enter togetherWith fadeOut(tween(60))
+                    }
+                    to < from && initialState.kind == "queue" -> {
+                        val enter = fadeIn(tween(80, delayMillis = 100, easing = PageEnterEasing))
+                        val exit = slideOutVertically(tween(100, easing = FastOutLinearInEasing)) { queueTravel } +
+                            fadeOut(tween(100, easing = FastOutLinearInEasing))
+                        enter togetherWith exit
+                    }
+                    movingCover != null && isMiniPlayerTransition(initialState, targetState, playerOrigin) -> {
+                        val enter = fadeIn(tween(160, delayMillis = 70, easing = PageEnterEasing))
+                        val exit = fadeOut(tween(70)) + ExitTransition.KeepUntilTransitionsFinished
+                        enter togetherWith exit
+                    }
+                    to > from -> slideInVertically(tween(320)) { it } togetherWith
+                        ExitTransition.KeepUntilTransitionsFinished
+                    to < from -> EnterTransition.None togetherWith slideOutVertically(tween(280)) { it }
                     else -> EnterTransition.None togetherWith ExitTransition.None
-                }).apply { targetContentZIndex = if (targetState.kind == "player") 1f else 0f }
+                }).apply { targetContentZIndex = to.toFloat() }
             }) { destination ->
+        val visibility = this
+        val sharedArtwork: (@Composable (Track) -> Modifier)? = if (shareArtworkOnRoute) { track ->
+            with(sharedScope) {
+                Modifier.sharedElement(
+                    sharedContentState = rememberSharedContentState("player-cover:${track.key}"),
+                    animatedVisibilityScope = visibility,
+                    boundsTransform = { _, _ -> tween(280) },
+                )
+            }
+        } else null
         val playingPage = destination.kind == "player"
         val listeningPage = playingPage || destination.kind == "queue"
         val browsingPage = destination.kind !in nativeUtilityDestinations && !listeningPage
@@ -146,8 +218,15 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             savedPages += pageKey
             while (savedPages.size > 24) pageStates.removeState(savedPages.first().also { savedPages.remove(it) })
         }
-        Box(Modifier.fillMaxSize().then(if (playingPage) Modifier.testTag("player-surface") else Modifier)) {
-        if (listeningPage) PlayerBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
+        val surfaceTag = when (destination.kind) {
+            "player" -> Modifier.testTag("player-surface")
+            "queue" -> Modifier.testTag("queue-surface")
+            else -> Modifier
+        }
+        Box(Modifier.fillMaxSize().then(surfaceTag)) {
+        if (!sharedPlayerBackdrop && listeningPage && destination.panelDepth == maxOf(fromDepth, toDepth)) {
+            playerBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
+        }
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snack) },
@@ -178,7 +257,10 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             bottomBar = {
                 if (browsingPage) {
                 Column {
-                    MiniPlayer(model, openShare)
+                    MiniPlayer(model, openShare, openPlayer = {
+                        playerOrigin = destination
+                        model.openPlayer()
+                    }, sharedArtwork = sharedArtwork, movingCover = movingCover)
                     if (!wide) NavigationBar(modifier = Modifier.pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
                         NavigationBarItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
                             icon = { NavIcon(kind, label) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$kind"))
@@ -192,7 +274,8 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                     NavigationRailItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
                         icon = { NavIcon(kind, label) }, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false).testTag("nav-$kind"))
                 } }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                val entrance = if (listeningPage) Modifier else Modifier.clipToBounds().then(pageEntrance(destination))
+                Box(Modifier.weight(1f).fillMaxHeight().then(entrance)) {
                     pageStates.SaveableStateProvider(pageKey) {
                     when (destination.kind) {
                         "library" -> Library(model)
@@ -212,7 +295,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                         "appearance-settings" -> NativeAppearanceSettings(preferences.appearance, dark, model::setAppearance,
                             { model.setAppearance(NativeAppearancePreferences()); model.setTheme("system") }, model::notify,
                             preferences.theme, model::setTheme)
-                        "player" -> NowPlaying(model, openShare, playerPager, playerPresetLayout, { playerPresetLayout = it })
+                        "player" -> NowPlaying(model, openShare, playerPager, playerPresetLayout, { playerPresetLayout = it }, sharedArtwork, movingCover)
                         "queue" -> Queue(model, openShare)
                         else -> Catalog(model, destination, openShare, reportDrawn,
                             homeArtworkViewport = homeArtworkViewport?.takeIf { destination == route })
@@ -224,9 +307,62 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         }
         }
         }
+        }
         AddToPlaylistDialog(model)
         shareTrack?.let { SongShareDialog(it, { shareTrack = null }, share) }
         }
+    }
+}
+
+// The upstream YAQMC page and narrow-screen queue use this entrance curve.
+private val PageEnterEasing = CubicBezierEasing(0.22f, 0.75f, 0.24f, 1f)
+
+private val NativeRoute.panelDepth: Int
+    get() = when (kind) {
+        "player" -> 1
+        "queue" -> 2
+        else -> 0
+    }
+
+private fun isMiniPlayerTransition(from: NativeRoute, to: NativeRoute, origin: NativeRoute?): Boolean =
+    origin != null && (from == origin && to.kind == "player" || from.kind == "player" && to == origin)
+
+@Composable
+internal fun playerCoverImage(source: String): ImageRequest? {
+    if (source.isBlank()) return null
+    val context = LocalContext.current
+    return remember(context, source) {
+        ImageRequest.Builder(context).data(source)
+            .memoryCacheKey(source)
+            .placeholderMemoryCacheKey(source)
+            .build()
+    }
+}
+
+@Composable
+private fun pageEntrance(route: NativeRoute): Modifier {
+    // Search queries, provider tabs and data refreshes are updates within the same page.
+    val page = listOf(route.kind, route.id, route.providerId, route.profileId, route.pluginId)
+    var shownPage by remember { mutableStateOf(page) }
+    val progress = remember { Animatable(1f) }
+    val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    LaunchedEffect(page) {
+        if (shownPage != page) {
+            val animate = durationScale?.scaleFactor != 0f
+            progress.snapTo(if (animate) 0f else 1f)
+            shownPage = page
+            if (animate) progress.animateTo(1f, tween(180, easing = PageEnterEasing))
+        }
+    }
+    // Read animation state in the layer to keep the current page's layout and scroll state intact.
+    return Modifier.graphicsLayer {
+        val fraction = when {
+            durationScale?.scaleFactor == 0f -> 1f
+            shownPage == page -> progress.value
+            else -> 0f
+        }
+        alpha = 0.72f + 0.28f * fraction
+        translationY = 4.dp.toPx() * (1f - fraction)
     }
 }
 
@@ -249,13 +385,17 @@ private fun NavIcon(kind: String, label: String) = Icon(when (kind) {
 }, label)
 
 @Composable
-internal fun Artwork(source: Any?, modifier: Modifier = Modifier, homeArtworkViewport: HomeArtworkViewport? = null) {
+internal fun Artwork(source: Any?, modifier: Modifier = Modifier, homeArtworkViewport: HomeArtworkViewport? = null, movingCover: CoilImage? = null) {
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         Text("♫", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         val timing = if (homeArtworkViewport != null && source != null) remember(homeArtworkViewport, source) {
             homeArtworkViewport.takeUnless { it.complete }?.let(::HomeArtworkDraw)
         } else null
-        if (timing == null) {
+        if (movingCover != null) {
+            val context = LocalContext.current
+            val painter = remember(context, movingCover) { movingCover.asPainter(context) }
+            Image(painter, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        } else if (timing == null) {
             AsyncImage(model = source, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         } else key(timing) {
             // Coil's load callbacks and Compose's actual draw share this one image node.
