@@ -53,15 +53,14 @@ class NativeCatalogTest {
         }
     }
 
-    @Test fun discoverPreservesAllSevenCategoriesAndDisplayOnlyContent() {
-        val page = NativeModels.discover(JSONObject("""{"featured":[{"id":"f","title":"Feature"}],"popularSonglists":[{"id":"p"}],"charts":[{"id":"c"}],"newSongs":{"tracks":[{"id":"s"}]},"newAlbums":[{"id":"a"}],"categories":[{"encArea":"x"}],"newMvs":[{"id":"m","artist":"Singer"}],"podcasts":[{"id":"pod"}]}"""))
-        assertEquals(listOf("featured", "charts", "newSongs", "newAlbums", "categories", "newMvs", "podcasts"), page.tabs.map { it.id })
-        val mv = page.sections.single { it.tab == "newMvs" }.cards.single()
-        assertFalse(mv.navigable)
-        assertFalse(mv.playable)
-        assertEquals("Singer", mv.subtitle)
+    @Test fun discoverShowsReachableContentAndReportsStaleData() {
+        val page = NativeModels.discover(JSONObject("""{"stale":true,"featured":[{"id":"f","title":"Feature"}],"popularSonglists":[{"id":"p"},{}],"charts":[{"id":"c"}],"newSongs":{"tracks":[{"id":"s"}]},"newAlbums":[{"id":"a"}],"categories":[{"encArea":"x"}],"newMvs":[{"id":"m","artist":"Singer"}],"podcasts":[{"id":"pod"}]}"""))
+        assertEquals(listOf("featured", "charts", "newSongs", "newAlbums", "categories"), page.tabs.map { it.id })
+        assertEquals(listOf("p", "c", "a", "x"), page.sections.flatMap { it.cards }.map { it.id })
+        assertTrue(page.sections.flatMap { it.cards }.all { it.navigable })
         assertTrue(page.sections.single { it.tab == "categories" }.cards.single().navigable)
         assertEquals("s", page.sections.single { it.tab == "newSongs" }.tracks.single().id)
+        assertTrue(page.stale)
     }
 
     @Test fun recommendationEntriesKeepContinuationAndProviderPayload() {

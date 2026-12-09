@@ -403,17 +403,19 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         val target = _route.value
         if (target.kind in nativeUtilityDestinations || target.kind in setOf("library", "player", "queue")) return
         if (target.usesQqHome && accountScope != (target.providerId to target.profileId)) pageCache.remove(target)
-        if (!refresh && !more) pageCache[target]?.let { cached ->
+        val cached = if (!refresh && !more) pageCache[target] else null
+        if (cached != null) {
             pageNumber = cached.second
             _page.value = PageState(page = cached.first, loaded = true)
-            return
+            // Discover may have expired in Core while its page remains in memory.
+            if (target.kind != "discover") return
         }
         val old = _page.value
         val oldPage = old.page
         if (!more) pageNumber = 1
         _page.value = when {
             more -> old.copy(loadingMore = true, moreError = null)
-            (refresh || keepContent) && old.loaded -> old.copy(loading = true, error = null, loadingMore = false, moreError = null)
+            (refresh || keepContent || cached != null) && old.loaded -> old.copy(loading = true, error = null, loadingMore = false, moreError = null)
             else -> PageState(CatalogPage(titleFor(target.kind)), loading = true)
         }
         pageJob = viewModelScope.launch {

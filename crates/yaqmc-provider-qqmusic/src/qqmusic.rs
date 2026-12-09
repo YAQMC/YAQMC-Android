@@ -85,6 +85,7 @@ const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v5:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v2";
+const DISCOVER_RETRY_TTL_MS: u64 = 60 * 1_000;
 
 fn home_cache_location(session: Option<&SessionRecord>) -> (String, &'static str) {
     home_cache_location_for_scope(session.map(|session| &session.account_cache_scope))
@@ -172,9 +173,11 @@ pub struct HomeFeed {
     pub radar_songs: Vec<Song>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoverFeed {
+    #[serde(default)]
+    pub stale: bool,
     pub charts: Vec<Playlist>,
     #[serde(default)]
     pub new_songs: Option<Playlist>,
@@ -190,6 +193,33 @@ pub struct DiscoverFeed {
     pub new_mvs: Vec<NewMv>,
     #[serde(default)]
     pub featured: Vec<FeaturedCard>,
+}
+
+#[derive(Default)]
+struct DiscoverRefresh {
+    succeeded: bool,
+    error: Option<QQMusicError>,
+}
+
+impl DiscoverRefresh {
+    fn resolve<T>(
+        &mut self,
+        result: Result<T, QQMusicError>,
+        section: impl std::fmt::Display,
+        cached: impl FnOnce() -> T,
+    ) -> T {
+        match result {
+            Ok(value) => {
+                self.succeeded = true;
+                value
+            }
+            Err(error) => {
+                tracing::warn!(target: "qqmusic", %error, %section, "discover section refresh failed");
+                self.error.get_or_insert(error);
+                cached()
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1284,19 +1314,26 @@ impl QQMusicService {
                 return Ok(feed);
             }
         }
-        match self.build_discover().await {
+        let cached = self
+            .storage
+            .get_json::<DiscoverFeed>(DISCOVER_CACHE_KEY, true)
+            .map_err(|_| QQMusicError::Storage)?;
+        let empty = DiscoverFeed::default();
+        match self.build_discover(cached.as_ref().unwrap_or(&empty)).await {
             Ok(feed) => {
+                let ttl = if feed.stale {
+                    DISCOVER_RETRY_TTL_MS
+                } else {
+                    METADATA_TTL_MS
+                };
                 self.storage
-                    .put_json(DISCOVER_CACHE_KEY, "metadata", &feed, METADATA_TTL_MS)
+                    .put_json(DISCOVER_CACHE_KEY, "metadata", &feed, ttl)
                     .map_err(|_| QQMusicError::Storage)?;
                 Ok(feed)
             }
             Err(error) => {
-                let feed = self
-                    .storage
-                    .get_json(DISCOVER_CACHE_KEY, true)
-                    .map_err(|_| QQMusicError::Storage)?
-                    .ok_or(error)?;
+                let mut feed = cached.ok_or(error)?;
+                feed.stale = true;
                 Ok(feed)
             }
         }
@@ -1569,44 +1606,59 @@ impl QQMusicService {
         })
     }
 
-    async fn build_discover(&self) -> Result<DiscoverFeed, QQMusicError> {
-        let mut charts = Vec::with_capacity(DISCOVER_TOPLIST_IDS.len());
-        for top_id in DISCOVER_TOPLIST_IDS {
-            match self.client.toplist(top_id, 10).await {
-                Ok(chart) => charts.push(chart),
-                Err(error) => {
-                    tracing::warn!(target: "qqmusic", %error, top_id, "discover toplist failed; skipping chart");
-                }
+    async fn build_discover(&self, cached: &DiscoverFeed) -> Result<DiscoverFeed, QQMusicError> {
+        let load_charts = async {
+            let mut results = Vec::with_capacity(DISCOVER_TOPLIST_IDS.len());
+            for top_id in DISCOVER_TOPLIST_IDS {
+                results.push((top_id, self.client.toplist(top_id, 10).await));
             }
-        }
-
-        let new_song_tracks = match self.client.general_newsongs().await {
-            Ok(tracks) => tracks,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "discover new songs failed; leaving the section empty");
-                Vec::new()
-            }
+            results
         };
-        let new_songs = (!new_song_tracks.is_empty()).then(|| {
-            let artwork = new_song_tracks
+        let (chart_results, new_tracks, songlists, categories, podcasts, new_mvs, featured) = tokio::join!(
+            load_charts,
+            self.client.general_newsongs(),
+            self.client.general_songlists(12),
+            self.client.categories(),
+            self.client.podcasts(),
+            self.client.new_mvs(),
+            self.client.featured_cards(),
+        );
+        let mut refresh = DiscoverRefresh::default();
+        let charts: Vec<_> = chart_results
+            .into_iter()
+            .filter_map(|(id, result)| {
+                refresh.resolve(result.map(Some), format_args!("toplist {id}"), || {
+                    let id = format!("qqmusic:toplist:{id}");
+                    cached.charts.iter().find(|chart| chart.id == id).cloned()
+                })
+            })
+            .collect();
+        let new_songs = new_tracks.map(|tracks| {
+            tracks
                 .first()
                 .map(|song| song.artwork.clone())
-                .unwrap_or_else(|| {
-                    artwork_from_provider_url("", "New songs", color_for("newsong"))
-                });
-            Playlist {
-                id: playlist_id("new-song-recommend"),
-                title: "New songs".to_owned(),
-                description: "Fresh releases from across QQ Music.".to_owned(),
-                owner: PlaylistOwner {
-                    id: "qqmusic".to_owned(),
-                    display_name: "QQ Music".to_owned(),
-                },
-                artwork,
-                updated_label: "Updated for you".to_owned(),
-                tracks: new_song_tracks,
-            }
+                .map(|artwork| Playlist {
+                    id: playlist_id("new-song-recommend"),
+                    title: "New songs".to_owned(),
+                    description: "Fresh releases from across QQ Music.".to_owned(),
+                    owner: PlaylistOwner {
+                        id: "qqmusic".to_owned(),
+                        display_name: "QQ Music".to_owned(),
+                    },
+                    artwork,
+                    updated_label: "Updated for you".to_owned(),
+                    tracks,
+                })
         });
+        let new_songs = refresh.resolve(new_songs, "new songs", || cached.new_songs.clone());
+        let popular_songlists = refresh.resolve(songlists, "popular playlists", || {
+            cached.popular_songlists.clone()
+        });
+        let categories = refresh.resolve(categories, "categories", || cached.categories.clone());
+        let stale = refresh.error.is_some();
+        if !refresh.succeeded {
+            return Err(refresh.error.expect("all discover requests failed"));
+        }
 
         let mut new_albums = Vec::new();
         if let Some(new_song_chart) = charts.iter().find(|chart| chart.id == "qqmusic:toplist:27") {
@@ -1625,43 +1677,9 @@ impl QQMusicService {
                 .collect();
         }
 
-        let popular_songlists = match self.client.general_songlists(12).await {
-            Ok(songlists) => songlists,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "discover popular songlists failed; leaving the section empty");
-                Vec::new()
-            }
-        };
-
-        let categories = match self.client.categories().await {
-            Ok(categories) => categories,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "discover categories failed; leaving the section empty");
-                Vec::new()
-            }
-        };
-        let podcasts = match self.client.podcasts().await {
-            Ok(podcasts) => podcasts,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "discover podcasts failed; leaving the section empty");
-                Vec::new()
-            }
-        };
-        let new_mvs = match self.client.new_mvs().await {
-            Ok(mvs) => mvs,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "discover new MVs failed; leaving the section empty");
-                Vec::new()
-            }
-        };
-        let featured = match self.client.featured_cards().await {
-            Ok(cards) => cards,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "discover featured cards failed; leaving the section empty");
-                Vec::new()
-            }
-        };
-
+        let podcasts = refresh.resolve(podcasts, "podcasts", || cached.podcasts.clone());
+        let new_mvs = refresh.resolve(new_mvs, "new MVs", || cached.new_mvs.clone());
+        let featured = refresh.resolve(featured, "featured", || cached.featured.clone());
         tracing::info!(
             target: "qqmusic",
             charts = charts.len(),
@@ -1675,6 +1693,7 @@ impl QQMusicService {
             "discover feed built"
         );
         Ok(DiscoverFeed {
+            stale,
             charts,
             new_songs,
             new_albums,
@@ -7412,6 +7431,75 @@ mod tests {
             guess.iter().all(|song| !song.title.is_empty()),
             "guess songs carry titles"
         );
+    }
+
+    #[tokio::test]
+    async fn discover_refresh_keeps_cached_sections_and_replaces_recovered_data() {
+        let available = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = axum::Router::new().route(
+            "/musicu",
+            axum::routing::post({
+                let available = available.clone();
+                move |axum::Json(payload): axum::Json<Value>| {
+                    let available = available.clone();
+                    async move {
+                        if !available.load(Ordering::Acquire)
+                            || payload["req_1"]["module"] != "music.area.CategoryArea"
+                        {
+                            return (reqwest::StatusCode::BAD_REQUEST, axum::Json(json!({})));
+                        }
+                        (
+                            reqwest::StatusCode::OK,
+                            axum::Json(json!({
+                                "req_1": {"code": 0, "data": {"shelf": {"v_niche": [{"v_card": [
+                                    {"id": "encArea=new-area", "title": "New area"}
+                                ]}]}}}
+                            })),
+                        )
+                    }
+                }
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let storage = Arc::new(StorageService::temporary());
+        let mut service = QQMusicService::new(
+            storage.clone(),
+            Arc::new(MemoryCredentialStore::default()),
+            PathBuf::new(),
+        )
+        .unwrap();
+        service.client.http = Client::builder().no_proxy().build().unwrap();
+        service.client.musicu_url = Some(format!("http://{address}/musicu"));
+        assert!(service.discover(true).await.is_err());
+        storage
+            .put_json(
+                DISCOVER_CACHE_KEY,
+                "metadata",
+                &json!({
+                    "charts": [],
+                    "categories": [{"encArea": "old-area", "title": "Old area", "cover": ""}],
+                    "newMvs": [{"id": "mv", "title": "MV", "cover": "", "durationMs": 0, "artist": ""}]
+                }),
+                METADATA_TTL_MS,
+            )
+            .unwrap();
+        assert!(!service.discover(false).await.unwrap().stale);
+        let offline = service.discover(true).await.unwrap();
+        assert!(offline.stale);
+        assert_eq!(offline.categories[0].enc_area, "old-area");
+
+        available.store(true, Ordering::Release);
+        let partial = service.discover(true).await.unwrap();
+        assert!(partial.stale);
+        assert_eq!(partial.categories[0].enc_area, "new-area");
+        assert_eq!(partial.new_mvs[0].id, "mv");
+        assert_eq!(
+            service.discover(false).await.unwrap().categories[0].enc_area,
+            "new-area"
+        );
+        server.abort();
     }
 
     #[tokio::test]

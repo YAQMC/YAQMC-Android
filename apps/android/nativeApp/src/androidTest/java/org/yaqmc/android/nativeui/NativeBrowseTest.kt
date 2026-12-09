@@ -52,22 +52,32 @@ class NativeBrowseTest {
         capture("batch2-search-empty")
     }
 
-    @Test fun discoverTabsAreRememberedAndDisplayOnlyCardsDoNotNavigate() {
+    @Test fun discoverOpensCatalogAndReloadsWhileKeepingTheSelectedTab() {
         val model = installFake()
         compose.onNodeWithTag("nav-discover").performClick()
-        compose.waitUntil(5000) { model.page.value.page.tabs.size == 7 }
-        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("catalog-tabs"))
-        // Tabs scroll horizontally on phones.
-        compose.onNodeWithTag("catalog-tabs").performScrollToNode(hasTestTag("catalog-tab-newMvs"))
-        compose.onNodeWithTag("catalog-tab-newMvs").performClick()
-        compose.onNodeWithText("Display MV").performClick()
-        compose.runOnIdle { assertEquals("discover", model.route.value.kind) }
+        compose.waitUntil(5000) { model.page.value.page.tabs.size == 5 }
+        fun open(tab: String, title: String, method: String, key: String, id: String) {
+            compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("catalog-tabs"))
+            compose.onNodeWithTag("catalog-tabs").performScrollToNode(hasTestTag("catalog-tab-$tab"))
+            compose.onNodeWithTag("catalog-tab-$tab").performClick()
+            compose.onNodeWithText(title).performClick()
+            compose.waitUntil(5000) { calls.any { it.first == method && it.second.text(key) == id } }
+            compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil(5000) { model.route.value.kind == "discover" && !model.page.value.loading }
+        }
+        open("featured", "Popular playlist", "provider_playlist", "id", "popular")
+        open("newAlbums", "Album name", "provider_album", "id", "album")
+        open("categories", "Area", "provider_area", "encArea", "area")
+        open("charts", "Chart", "provider_playlist", "id", "c")
+        val previousLoads = calls.count { it.first == "provider_discover" }
         compose.onNodeWithTag("nav-library").performClick()
         compose.onNodeWithTag("nav-discover").performClick()
-        compose.onNodeWithTag("catalog-tabs").performScrollToNode(hasTestTag("catalog-tab-newMvs"))
-        compose.onNodeWithTag("catalog-tab-newMvs").assertIsSelected()
-        capture("batch2-discover-mv")
-        assertEquals(1, calls.count { it.first == "provider_discover" })
+        compose.waitUntil(5000) { calls.count { it.first == "provider_discover" } > previousLoads && !model.page.value.loading }
+        compose.onNodeWithTag("catalog-tab-charts").assertIsSelected()
+        compose.onNodeWithTag("catalog-list").performTouchInput { swipeDown() }
+        compose.waitUntil(5000) { calls.any { it.first == "provider_discover" && it.second.optBoolean("refresh") } && !model.page.value.loading }
+        compose.onNodeWithText("Refreshed chart").assertIsDisplayed()
+        capture("discover-refresh")
     }
 
     @Test fun imeCompositionWaitsForCommitBeforeSearching() {
@@ -133,7 +143,10 @@ class NativeBrowseTest {
                     return when (method) {
                         "provider_account_snapshot" -> accountOverride ?: JSONObject("""{"state":"authenticated","revision":1,"profile":{"nickname":"Fixture user","maskedIdentity":"test***"},"capabilities":{"playlistRead":true,"playlistWrite":true,"favoriteWrite":true},"entitlement":{"tier":"super-vip","membership":"active","expiresAtMs":null,"secondaryEntitlements":["trial","ad-free"]}}""")
                         "provider_home" -> JSONObject("""{"madeForYou":[{"id":"browse","title":"Browse playlist","tracks":[]}]}""")
-                        "provider_discover" -> JSONObject("""{"featured":[{"id":"f","title":"Feature"}],"charts":[{"id":"c","title":"Chart"}],"newSongs":{"tracks":[$song]},"newAlbums":[{"id":"album","title":"Album name"}],"categories":[{"encArea":"area","title":"Area"}],"newMvs":[{"id":"mv","title":"Display MV","artist":"Artist name"}],"podcasts":[{"id":"pod","title":"Display podcast"}]}""")
+                        "provider_discover" -> {
+                            val chartTitle = if (params.optBoolean("refresh")) "Refreshed chart" else "Chart"
+                            JSONObject("""{"featured":[{"id":"f","title":"Feature"}],"popularSonglists":[{"id":"popular","title":"Popular playlist"}],"charts":[{"id":"c","title":"$chartTitle"}],"newSongs":{"tracks":[$song]},"newAlbums":[{"id":"album","title":"Album name"}],"categories":[{"encArea":"area","title":"Area"}],"newMvs":[{"id":"mv","title":"Display MV","artist":"Artist name"}],"podcasts":[{"id":"pod","title":"Display podcast"}]}""")
+                        }
                         "provider_search" -> JSONObject().put("items", org.json.JSONArray().put(when (params.text("kind")) { "song" -> song; "artist" -> JSONObject("""{"id":"artist","name":"Artist result"}"""); else -> JSONObject("""{"id":"result","title":"Collection result"}""") })).put("hasMore", false)
                         "provider_artist" -> JSONObject("""{"id":"artist","name":"Artist name","topSongs":[$song],"albums":[]}""")
                         "provider_song" -> song

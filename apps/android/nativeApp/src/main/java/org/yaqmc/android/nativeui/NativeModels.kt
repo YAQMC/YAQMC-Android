@@ -103,18 +103,17 @@ internal object NativeModels {
     }
 
     fun discover(value: JSONObject): CatalogPage {
+        fun items(key: String, kind: String) = cards(value.optJSONArray(key), kind).filter { it.id.isNotBlank() }
         val sections = listOf(
-            FeedSection(NativeText(R.string.native_featured), cards(value.optJSONArray("featured"), "display"), tab = "featured"),
-            FeedSection(NativeText(R.string.native_popular_playlists), cards(value.optJSONArray("popularSonglists"), "playlist"), tab = "featured"),
-            FeedSection(NativeText(R.string.native_charts), cards(value.optJSONArray("charts"), "playlist"), tab = "charts"),
-            FeedSection(NativeText(R.string.native_new_songs), tracks = tracks(value.optJSONObject("newSongs")?.optJSONArray("tracks")), tab = "newSongs"),
-            FeedSection(NativeText(R.string.native_new_albums), cards(value.optJSONArray("newAlbums"), "album"), tab = "newAlbums"),
-            FeedSection(NativeText(R.string.native_categories), cards(value.optJSONArray("categories"), "area"), tab = "categories"),
-            FeedSection(NativeText(R.string.native_new_mvs), cards(value.optJSONArray("newMvs"), "display"), tab = "newMvs"),
-            FeedSection(NativeText(R.string.native_podcasts), cards(value.optJSONArray("podcasts"), "display"), tab = "podcasts"),
+            FeedSection(NativeText(R.string.native_popular_playlists), items("popularSonglists", "playlist"), tab = "featured"),
+            FeedSection(NativeText(R.string.native_charts), items("charts", "playlist"), tab = "charts"),
+            FeedSection(NativeText(R.string.native_new_songs),
+                tracks = tracks(value.optJSONObject("newSongs")?.optJSONArray("tracks")).filter { it.id.isNotBlank() }, tab = "newSongs"),
+            FeedSection(NativeText(R.string.native_new_albums), items("newAlbums", "album"), tab = "newAlbums"),
+            FeedSection(NativeText(R.string.native_categories), items("categories", "area"), tab = "categories"),
         ).filter { it.cards.isNotEmpty() || it.tracks.isNotEmpty() }
-        val tabs = sections.distinctBy { it.tab }.map { CatalogTab(it.tab, if (it.tab == "featured") NativeText(R.string.native_featured) else it.title) }
-        return CatalogPage(titleFor("discover"), NativeText(R.string.native_discover_subtitle), sections = sections, tabs = tabs)
+        return CatalogPage(titleFor("discover"), NativeText(R.string.native_discover_subtitle),
+            sections = sections, tabs = sections.map { CatalogTab(it.tab, it.title) }, stale = value.optBoolean("stale"))
     }
 
     fun detail(kind: String, value: JSONObject): CatalogPage {

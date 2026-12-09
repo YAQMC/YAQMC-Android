@@ -31,7 +31,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
 import org.yaqmc.android.R
@@ -65,6 +68,18 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
     val list = key(route, activeTab) { rememberLazyListState() }
     LaunchedEffect(state.loading, state.error) { if (!state.loading) reportDrawn() }
     LaunchedEffect(activeTab, page.tabs) { if (route.kind == "discover" && activeTab.isNotBlank() && rememberedTab != activeTab) model.selectDiscoverTab(activeTab) }
+    if (route.kind == "discover") {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(model, route, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    // The non-forced read lets Core decide whether its 15-minute cache expired.
+                    delay(15 * 60_000L)
+                    if (model.route.value == route && !model.page.value.loading) model.load(keepContent = true)
+                }
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val columns = (maxWidth / 180.dp).toInt().coerceIn(2, 5)
     Column(Modifier.fillMaxSize()) {

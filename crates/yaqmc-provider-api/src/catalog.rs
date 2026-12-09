@@ -311,6 +311,8 @@ pub struct HomeCacheRead {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoverFeed {
+    #[serde(default)]
+    pub stale: bool,
     pub charts: Vec<Playlist>,
     #[serde(default)]
     pub new_songs: Option<Playlist>,
