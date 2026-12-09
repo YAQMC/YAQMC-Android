@@ -29,6 +29,7 @@ internal data class NativePluginState(
     val providers: List<JSONObject> = emptyList(),
     val inspection: JSONObject? = null,
     val settings: JSONObject? = null,
+    val settingsPluginId: String? = null,
     val updates: List<JSONObject> = emptyList(),
     val store: List<JSONObject> = emptyList(),
     val storePage: JSONObject = JSONObject(),
@@ -205,7 +206,9 @@ internal class NativePlugins(private val application: Application, internal val 
         readUpdates()
     }
     fun settings(id: String) = mutate {
-        _state.value = _state.value.copy(settings = core.objectResult("plugin_settings_get", JSONObject().put("id", id)))
+        _state.value = _state.value.copy(settings = null, settingsPluginId = null)
+        val values = core.objectResult("plugin_settings_get", JSONObject().put("id", id))
+        _state.value = _state.value.copy(settings = values, settingsPluginId = id)
     }
     fun saveSettings(id: String, values: JSONObject, onSaved: () -> Unit = {}) = mutate {
         val saved = core.objectResult("plugin_settings_set", JSONObject().put("request", JSONObject().put("id", id).put("values", values)))

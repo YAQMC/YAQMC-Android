@@ -54,6 +54,9 @@
     <string name="native_plugin_category_provider">音乐音源</string>
     <string name="native_plugin_category_lyrics">歌词</string>
     <string name="native_plugin_category_tool">工具</string>
+    <string name="native_plugin_setting_inherit">使用继承值</string>
+    <string name="native_plugin_setting_inherited">继承值：%1$s</string>
+    <string name="native_plugin_setting_replay">重播预览</string>
     <string name="native_plugin_search_sort">排序方式</string>
     <string name="native_plugin_filter_all">全部</string>
     <string name="native_plugin_filter_name">名称</string>

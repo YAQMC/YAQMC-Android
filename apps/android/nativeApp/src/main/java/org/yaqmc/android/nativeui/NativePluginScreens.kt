@@ -14,8 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
@@ -196,56 +194,6 @@ private fun PluginPermissionReview(name: String, permissions: List<String>, gran
         }
     }, confirmButton = { TextButton(onClick = { accept(selected) }, enabled = !busy, modifier = Modifier.testTag("plugin-review-confirm")) { Text(confirm) } },
         dismissButton = { TextButton(onClick = close, enabled = !busy) { Text(stringResource(R.string.native_cancel)) } })
-}
-
-@UnstableApi
-@Composable
-private fun PluginSettingsDialog(record: JSONObject, state: NativePluginState, close: () -> Unit, save: (JSONObject) -> Unit) {
-    val fields = record.optJSONObject("settingsSchema")?.optJSONArray("fields").objects()
-    val values = remember(record.text("id"), state.settings?.toString()) { mutableStateMapOf<String, Any>() }
-    val changed = remember(record.text("id"), state.settings?.toString()) { mutableStateMapOf<String, Boolean>() }
-    NativeAlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.native_plugin_settings)) }, text = {
-        LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-            items(fields, key = { it.text("id") }) { field ->
-                val id = field.text("id")
-                val type = field.text("type", "text")
-                val value = values[id] ?: state.settings?.opt(id)?.takeUnless { it === JSONObject.NULL } ?: field.opt("default")?.takeUnless { it === JSONObject.NULL }
-                val label = field.text("label", id)
-                val secret = type == "password" || field.optBoolean("secret")
-                fun edit(next: Any) { values[id] = next; changed[id] = true }
-                when (type) {
-                    "boolean" -> Row(Modifier.fillMaxWidth().toggleable(value == true, role = Role.Switch, onValueChange = ::edit), verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f)); Switch(value == true, null) }
-                    "select", "multiselect" -> Column {
-                        Text(label)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            field.optJSONArray("options").strings().forEach { option ->
-                                val selections = (value as? JSONArray).strings().toSet()
-                                FilterChip(if (type == "select") value == option else option in selections,
-                                    onClick = { edit(if (type == "select") option else JSONArray((if (option in selections) selections - option else selections + option).toList())) }, label = { Text(option) })
-                            }
-                        }
-                    }
-                    "slider" -> Column { Text(label); Slider((value as? Number)?.toFloat() ?: field.optDouble("min", 0.0).toFloat(), onValueChange = { edit(it.toDouble()) }, valueRange = field.optDouble("min", 0.0).toFloat()..field.optDouble("max", 100.0).toFloat()) }
-                    else -> OutlinedTextField(if (secret && changed[id] != true) "" else value?.toString().orEmpty(), onValueChange = ::edit,
-                        label = { Text(label) }, singleLine = true, visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-                        modifier = Modifier.fillMaxWidth().testTag("plugin-setting-$id"))
-                }
-                field.text("description").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            }
-        }
-    }, confirmButton = { TextButton(enabled = !state.busy, onClick = {
-        val patch = JSONObject()
-        fields.forEach { field ->
-            val id = field.text("id")
-            if (changed[id] == true) {
-                val value = values[id]
-                patch.put(id, if (field.text("type") in setOf("number", "slider")) value.toString().toDoubleOrNull() ?: value else value)
-            }
-        }
-        save(patch)
-    }) { Text(stringResource(R.string.native_plugin_save)) } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @UnstableApi

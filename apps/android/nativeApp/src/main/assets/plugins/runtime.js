@@ -288,6 +288,19 @@ async function start(script, record) {
     void fail(entry, error.message || 'plugin-worker-error');
   };
 }
+// Match the SDK's names and value types for opt-in stylesheet settings.
+function pluginSettingDeclarations(pluginId, settings) {
+  const namespace = pluginId.replace(/[^a-z0-9-]+/gi, '-');
+  return Object.entries(settings ?? {}).flatMap(([field, value]) => {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(field)) return [];
+    let css;
+    if (typeof value === 'number' && Number.isFinite(value)) css = String(value);
+    else if (typeof value === 'boolean') css = value ? '1' : '0';
+    else if (typeof value === 'string' && /^(#[0-9A-Fa-f]{6}|[A-Za-z0-9_-]{1,64})$/.test(value))
+      css = value;
+    return css === undefined ? [] : [`--yaqmc-setting-${namespace}--${field}:${css};`];
+  });
+}
 async function synchronize(resources, records) {
   currentResources = resources;
   const scripts = new Map(
@@ -310,10 +323,18 @@ async function synchronize(resources, records) {
   document.querySelectorAll('style[data-plugin-style]').forEach((style) => style.remove());
   document.querySelectorAll('style[data-plugin-scene-style]').forEach((style) => style.remove());
   if (!resources.safeMode) {
-    for (const item of resources.styles ?? []) {
+    const activeStyles = (resources.styles ?? []).filter((item) => !quiescing.has(item.pluginId));
+    for (const pluginId of new Set(activeStyles.map((item) => item.pluginId))) {
+      const declarations = pluginSettingDeclarations(pluginId, resources.styleSettings?.[pluginId]);
+      if (!declarations.length) continue;
+      const style = document.createElement('style');
+      style.dataset.pluginStyle = pluginId;
+      style.textContent = `:root {${declarations.join('')}}`;
+      document.head.append(style);
+    }
+    for (const item of activeStyles) {
       const style = document.createElement('style');
       style.dataset.pluginStyle = item.pluginId;
-      if (quiescing.has(item.pluginId)) continue;
       style.textContent = item.css;
       document.head.append(style);
     }
@@ -576,7 +597,11 @@ function unmountScene() {
   }
   currentScene = null;
   currentSceneFingerprint = null;
-  document.getElementById('scene').replaceChildren();
+  const stage = document.getElementById('scene');
+  delete document.documentElement.dataset.yaqmcLyrics;
+  delete stage.dataset.yaqmc;
+  delete stage.dataset.stage;
+  stage.replaceChildren();
 }
 function synchronizeScene() {
   const resource =
@@ -596,6 +621,20 @@ function synchronizeScene() {
   currentSceneFingerprint = fingerprint;
   const entry = workers.get(resource.pluginId);
   sceneRenderer.mount(resource, currentScene, entry ? [...entry.permissions] : []);
+  const instance = currentScene;
+  const stage = document.getElementById('scene');
+  document.documentElement.dataset.yaqmcLyrics = '';
+  stage.dataset.yaqmc = 'lyrics-stage';
+  stage.dataset.stage = 'entering';
+  requestAnimationFrame(() => {
+    if (currentScene !== instance) return;
+    const animations = stage.getAnimations().filter((animation) =>
+      Number.isFinite(animation.effect?.getComputedTiming().endTime),
+    );
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (currentScene === instance) stage.dataset.stage = 'open';
+    });
+  });
   if (entry?.ready)
     ownEvent(entry, 'scene.changed', {
       pluginId: currentScene.pluginId,
