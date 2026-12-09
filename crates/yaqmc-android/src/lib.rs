@@ -21,7 +21,7 @@ use jni::{
 use serde_json::{json, Value};
 use yaqmc_core::{
     audio::{AudioEngine, RodioAudioEngine, UnavailableAudioEngine},
-    bootstrap,
+    bootstrap_for_app,
     credentials::{CredentialError, CredentialStore},
     diagnostics::AppSection,
     platform::{
@@ -390,7 +390,7 @@ fn initialize(
         release_channel: channel.clone(),
         build_commit: commit.clone().unwrap_or_else(|| "unknown".to_owned()),
     };
-    let core = bootstrap(
+    let core = bootstrap_for_app(
         config,
         CoreBootstrapInputs {
             credentials,
@@ -401,6 +401,7 @@ fn initialize(
             plugin_fallback_dir: data_dir.join("plugins"),
             log_fallback_dir: data_dir.join("logs"),
         },
+        &version,
     )
     .map_err(|error| error.to_string())?;
     let sink: Arc<dyn EventSink> = callback_sink.clone();

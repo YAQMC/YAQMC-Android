@@ -628,9 +628,9 @@ function synchronizeScene() {
   stage.dataset.stage = 'entering';
   requestAnimationFrame(() => {
     if (currentScene !== instance) return;
-    const animations = stage.getAnimations().filter((animation) =>
-      Number.isFinite(animation.effect?.getComputedTiming().endTime),
-    );
+    const animations = stage
+      .getAnimations()
+      .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
     void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
       if (currentScene === instance) stage.dataset.stage = 'open';
     });
