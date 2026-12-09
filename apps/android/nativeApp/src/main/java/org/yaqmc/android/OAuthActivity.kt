@@ -170,7 +170,10 @@ class OAuthActivity : ComponentActivity() {
         setContentView(contentView)
         ViewCompat.requestApplyInsets(contentView)
         CookieManager.getInstance().removeAllCookies {
-            if (!isFinishing && !isDestroyed) browser.loadUrl(presentedUrl!!)
+            if (!isFinishing && !isDestroyed) {
+                browser.loadUrl(presentedUrl!!)
+                if (browserSession != null) sessionHandler.post(inspectSession)
+            }
         }
     }
 
@@ -440,6 +443,7 @@ class OAuthActivity : ComponentActivity() {
             }
         }
         webView = null
+        browserSession = null
         backButton = null
         progress = null
         loadError = null

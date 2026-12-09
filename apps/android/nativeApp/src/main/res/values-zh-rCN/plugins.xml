@@ -47,6 +47,13 @@
     <string name="native_plugin_automatic_updates">自动安装可信更新</string>
     <string name="native_plugin_confirm_source">使用此发布者作为更新来源</string>
     <string name="native_plugin_search_filter">搜索范围</string>
+    <string name="native_plugin_category">插件分类</string>
+    <string name="native_plugin_category_theme">主题</string>
+    <string name="native_plugin_category_ui">界面</string>
+    <string name="native_plugin_category_page">页面</string>
+    <string name="native_plugin_category_provider">音乐音源</string>
+    <string name="native_plugin_category_lyrics">歌词</string>
+    <string name="native_plugin_category_tool">工具</string>
     <string name="native_plugin_search_sort">排序方式</string>
     <string name="native_plugin_filter_all">全部</string>
     <string name="native_plugin_filter_name">名称</string>

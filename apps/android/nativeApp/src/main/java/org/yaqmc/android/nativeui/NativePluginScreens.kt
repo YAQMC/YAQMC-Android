@@ -324,24 +324,33 @@ private fun NativePluginUpdate(operation: JSONObject, busy: Boolean, controller:
 @Composable
 internal fun NativePluginStore(model: NativeViewModel) {
     val state by model.plugins.state.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(NativePluginStoreQuery()) }
     var releases by remember { mutableStateOf<JSONObject?>(null) }
-    var filter by remember { mutableStateOf("all") }
-    var sort by remember { mutableStateOf("best-match") }
     var includePrereleases by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { model.plugins.searchStore("") }
+    LaunchedEffect(Unit) { model.plugins.searchStore(query) }
     LazyColumn(Modifier.fillMaxSize().testTag("plugin-store"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.native_plugin_search_hint)) }, modifier = Modifier.fillMaxWidth()) }
-        item { PreferenceChoices(stringResource(R.string.native_plugin_search_filter), filter, listOf("all" to stringResource(R.string.native_plugin_filter_all), "name" to stringResource(R.string.native_plugin_filter_name), "description" to stringResource(R.string.native_plugin_filter_description), "author" to stringResource(R.string.native_plugin_filter_author), "repository" to stringResource(R.string.native_plugin_filter_repository))) { filter = it } }
-        item { PreferenceChoices(stringResource(R.string.native_plugin_search_sort), sort, listOf("best-match" to stringResource(R.string.native_plugin_sort_match), "stars" to stringResource(R.string.native_plugin_sort_stars), "updated" to stringResource(R.string.native_plugin_sort_updated))) { sort = it } }
-        item { Button(onClick = { model.plugins.searchStore(query, filter, sort) }, enabled = !state.busy) { Text(stringResource(R.string.native_search)) } }
+        item { OutlinedTextField(query.text, { query = query.copy(text = it) }, label = { Text(stringResource(R.string.native_plugin_search_hint)) }, modifier = Modifier.fillMaxWidth()) }
+        item { PreferenceChoices(stringResource(R.string.native_plugin_search_filter), query.filter, listOf("all" to stringResource(R.string.native_plugin_filter_all), "name" to stringResource(R.string.native_plugin_filter_name), "description" to stringResource(R.string.native_plugin_filter_description), "author" to stringResource(R.string.native_plugin_filter_author), "repository" to stringResource(R.string.native_plugin_filter_repository))) { query = query.copy(filter = it) } }
+        item {
+            PreferenceChoices(stringResource(R.string.native_plugin_category), query.category, listOf(
+                "all" to stringResource(R.string.native_plugin_filter_all),
+                "theme" to stringResource(R.string.native_plugin_category_theme),
+                "ui" to stringResource(R.string.native_plugin_category_ui),
+                "page" to stringResource(R.string.native_plugin_category_page),
+                "provider" to stringResource(R.string.native_plugin_category_provider),
+                "lyrics" to stringResource(R.string.native_plugin_category_lyrics),
+                "tool" to stringResource(R.string.native_plugin_category_tool),
+            )) { query = query.copy(category = it) }
+        }
+        item { PreferenceChoices(stringResource(R.string.native_plugin_search_sort), query.sort, listOf("best-match" to stringResource(R.string.native_plugin_sort_match), "stars" to stringResource(R.string.native_plugin_sort_stars), "updated" to stringResource(R.string.native_plugin_sort_updated))) { query = query.copy(sort = it) } }
+        item { Button(onClick = { releases = null; model.plugins.searchStore(query) }, enabled = !state.busy) { Text(stringResource(R.string.native_search)) } }
         if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         items(state.store, key = { it.text("fullName") }) { repository ->
             ListItem(headlineContent = { Text(repository.text("fullName")) }, supportingContent = { Text(repository.text("description")) },
                 modifier = Modifier.fillMaxWidth().clickable(enabled = !state.busy) { model.plugins.storeReleases(JSONObject().put("owner", repository.text("owner")).put("repo", repository.text("repo")).put("includePrereleases", includePrereleases)) { releases = it } })
         }
-        if (state.storePage.optBoolean("hasMore")) item { TextButton(onClick = { model.plugins.searchStore(query, filter, sort, state.storePage.optInt("page", 1) + 1) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_load_more)) } }
+        if (state.storeQuery == query && state.storePage.optBoolean("hasMore")) item { TextButton(onClick = { model.plugins.searchStore(query, state.storePage.optInt("page", 1) + 1) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_load_more)) } }
         item { PreferenceSwitch(stringResource(R.string.native_plugin_include_prereleases), includePrereleases) { includePrereleases = it; releases = null } }
         if (state.storePage.optBoolean("stale")) item { Text(stringResource(R.string.native_stale)) }
         releases?.let { page -> items(page.optJSONArray("releases").objects(), key = { it.optLong("id") }) { release ->

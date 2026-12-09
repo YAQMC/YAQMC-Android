@@ -47,6 +47,13 @@
     <string name="native_plugin_automatic_updates">Install trusted updates automatically</string>
     <string name="native_plugin_confirm_source">Use this publisher as the update source</string>
     <string name="native_plugin_search_filter">Search in</string>
+    <string name="native_plugin_category">Plugin category</string>
+    <string name="native_plugin_category_theme">Themes</string>
+    <string name="native_plugin_category_ui">Interface</string>
+    <string name="native_plugin_category_page">Pages</string>
+    <string name="native_plugin_category_provider">Music providers</string>
+    <string name="native_plugin_category_lyrics">Lyrics</string>
+    <string name="native_plugin_category_tool">Tools</string>
     <string name="native_plugin_search_sort">Sort by</string>
     <string name="native_plugin_filter_all">All</string>
     <string name="native_plugin_filter_name">Name</string>

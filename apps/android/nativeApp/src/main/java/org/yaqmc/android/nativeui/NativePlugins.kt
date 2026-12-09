@@ -32,10 +32,18 @@ internal data class NativePluginState(
     val updates: List<JSONObject> = emptyList(),
     val store: List<JSONObject> = emptyList(),
     val storePage: JSONObject = JSONObject(),
+    val storeQuery: NativePluginStoreQuery? = null,
     val updateInfo: JSONObject? = null,
     val busy: Boolean = false,
     val error: String? = null,
     val loaded: Boolean = false,
+)
+
+internal data class NativePluginStoreQuery(
+    val text: String = "",
+    val filter: String = "all",
+    val category: String = "all",
+    val sort: String = "best-match",
 )
 
 /** Core owns packages and grants. Android only stages documents and presents the shared records. */
@@ -205,9 +213,15 @@ internal class NativePlugins(private val application: Application, internal val 
         readState()
         onSaved()
     }
-    fun searchStore(query: String, filter: String = "all", sort: String = "best-match", page: Int = 1) = mutate {
-        val result = core.objectResult("plugin_store_search", JSONObject().put("request", JSONObject().put("query", query).put("filter", filter).put("sort", sort).put("page", page)))
-        _state.value = _state.value.copy(store = if (page == 1) result.optJSONArray("items").objects() else (_state.value.store + result.optJSONArray("items").objects()).distinctBy { it.text("fullName") }, storePage = result)
+    fun searchStore(query: NativePluginStoreQuery, page: Int = 1) = mutate {
+        val request = JSONObject().put("query", query.text).put("filter", query.filter)
+            .put("category", query.category).put("sort", query.sort).put("page", page)
+        val result = core.objectResult("plugin_store_search", JSONObject().put("request", request))
+        val items = result.optJSONArray("items").objects()
+        val state = _state.value
+        val repositories = if (page == 1 || state.storeQuery != query) items
+            else (state.store + items).distinctBy { it.text("fullName") }
+        _state.value = state.copy(store = repositories, storePage = result, storeQuery = query)
     }
     fun updateInfo(id: String) = mutate { readUpdateInfo(id) }
     private suspend fun readUpdateInfo(id: String) {
