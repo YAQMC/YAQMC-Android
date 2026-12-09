@@ -1,5 +1,8 @@
 package org.yaqmc.android.plugin
 
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -35,5 +38,23 @@ class PluginFilePolicyTest {
         assertEquals(10L, PluginFilePolicy.number(10, 0, 10))
         for (number in listOf(-1, 11, 0.5, Double.NaN, Double.POSITIVE_INFINITY, "1", JSONObject.NULL))
             assertFailsWith<IllegalArgumentException> { PluginFilePolicy.number(number, 0, 10) }
+    }
+
+    @Test
+    fun `append only writes at the expected file end`() {
+        val file = Files.createTempFile("yaqmc-plugin-audio", ".part")
+        try {
+            Files.write(file, byteArrayOf(1, 2))
+            FileChannel.open(file, StandardOpenOption.WRITE).use { channel ->
+                PluginFilePolicy.append(channel, 2, byteArrayOf(3, 4))
+                val changed = assertFailsWith<IllegalArgumentException> {
+                    PluginFilePolicy.append(channel, 2, byteArrayOf(8, 9))
+                }
+                assertEquals("files.size-changed", changed.message)
+            }
+            assertEquals(listOf<Byte>(1, 2, 3, 4), Files.readAllBytes(file).toList())
+        } finally {
+            Files.deleteIfExists(file)
+        }
     }
 }

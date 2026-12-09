@@ -9,6 +9,7 @@ internal fun pluginPermissionLabel(permission: String): String {
     val zh = LocalConfiguration.current.locales[0].language == "zh"
     val labels = mapOf(
         "track.read" to ("读取正在播放的歌曲" to "Read the current track"),
+        "track.download" to ("导出音源允许下载的当前歌曲" to "Export the current track when allowed by its provider"),
         "lyrics.read" to ("读取当前歌词" to "Read current lyrics"),
         "player.read" to ("读取播放状态与队列" to "Read playback and queue"),
         "player.control" to ("控制播放器" to "Control playback"),

@@ -38,6 +38,8 @@ miaosic was protocol corroboration only.
 
 Rust 插件宿主、WIT、SDK Worker 和场景组件移植自 [YAQMC/YAQMC `e6136cf`](https://github.com/YAQMC/YAQMC/tree/e6136cf5b03f1417b33fdc3c1add292c2c855368)，适用 GPL-3.0-or-later。前端源文件映射见 [SOURCE.json](apps/android/nativeApp/src/main/plugin-runtime/upstream/SOURCE.json)。Android 适配负责本地 WebView、Compose 贡献、SAF 与 JNI 接线，插件包保持上游格式。
 
+插件商店、网页登录、样式设置和当前曲目授权导出已采用 YAQMC 上游 `v0.1.3-beta.6` 的相应契约。相关代码来自 [商店与网页登录](https://github.com/YAQMC/YAQMC/commit/1a6a8b5f05b0fa56bf164104111eaf0c6bc5acc0)、[商店代理](https://github.com/YAQMC/YAQMC/commit/3e3b084ad2d4)、[样式和本地化设置](https://github.com/YAQMC/YAQMC/commit/535911a4fffe)以及[授权导出](https://github.com/YAQMC/YAQMC/commit/0e0a0df00a36)，适用 GPL-3.0-or-later。
+
 插件场景另包含 React / React DOM、i18next / react-i18next、Zustand、Lucide 和 OpenCC 及实际使用的依赖。精确版本以 `package-lock.json` 为准，[随 APK 保留的许可证与版权声明](apps/android/nativeApp/src/main/assets/licenses/plugin-runtime.txt)由构建脚本从实际打包的 npm 包收集。React 等采用 MIT，Lucide 同时保留 ISC / MIT 归属；OpenCC 及其字典的独立声明一并保留。发布时按对应源码政策提供实际依赖源码。
 
 ## Rust Provider Component examples（历史插件示例）

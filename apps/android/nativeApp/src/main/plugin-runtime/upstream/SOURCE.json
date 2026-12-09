@@ -45,6 +45,10 @@
   },
   "generator": "scripts/build-plugin-runtime.mjs",
   "adaptation": "Shared upstream scene components are bundled unchanged. Android supplies player state, preferences, Core RPC and the scene lifecycle through a host adapter.",
+  "workerApiUpdates": {
+    "track.readDownloadChunk": "https://github.com/YAQMC/YAQMC/blob/v0.1.3-beta.6/docs/zh-CN/provider-contract.md",
+    "files.appendFile": "https://github.com/YAQMC/YAQMC/blob/v0.1.3-beta.6/docs/zh-CN/provider-contract.md"
+  },
   "amll": {
     "package": "@applemusic-like-lyrics/react",
     "version": "0.5.2",
