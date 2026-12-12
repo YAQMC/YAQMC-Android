@@ -592,6 +592,7 @@ mod share_tests {
             is_favorite: false,
             quality: api::AudioQuality::High,
             availability: api::SongAvailability::Available,
+            unavailable_qualities: Vec::new(),
             audio_formats: Vec::new(),
             playback_capability: None,
             provider: Some(api::ProviderTrackReference {

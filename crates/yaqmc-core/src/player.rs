@@ -1585,13 +1585,6 @@ impl PlayerService {
         if generation != self.load_generation.load(Ordering::Acquire) {
             return Ok(self.snapshot().await);
         }
-        let buffering = {
-            let mut core = self.core.write().await;
-            core.playback_state = PlaybackState::Buffering;
-            self.stamped(core.snapshot())
-        };
-        self.publish("player.playback", &buffering);
-
         let mut failed_selection = resolved.selection.clone();
         tracing::info!(target: "player.source", requested = ?failed_selection.requested_quality,
             resolved = ?failed_selection.resolved_quality, preview = failed_selection.preview,
@@ -1610,6 +1603,18 @@ impl PlayerService {
                 _ => None,
             };
             async move {
+                let buffering = {
+                    let mut core = self.core.write().await;
+                    if generation != self.load_generation.load(Ordering::Acquire) {
+                        return Err(PlaybackSourceError::Cancelled);
+                    }
+                    source.epoch_guard.validate()?;
+                    core.source_selection = Some(source.selection.clone());
+                    core.playback_state = PlaybackState::Buffering;
+                    core.snapshot_revision = core.snapshot_revision.saturating_add(1);
+                    self.stamped(core.snapshot())
+                };
+                self.publish("player.playback", &buffering);
                 self.preparer
                     .prepare(source)
                     .await
@@ -1928,13 +1933,21 @@ impl PlayerService {
         );
         let snapshot = {
             let mut core = self.core.write().await;
+            if generation != self.load_generation.load(Ordering::Acquire) {
+                return Ok(self.stamped(core.snapshot()));
+            }
             core.playback_state = if failure.retryable {
                 PlaybackState::RecoverableError
             } else {
                 PlaybackState::FatalError
             };
             core.playback_error = Some(failure.clone());
-            core.source_selection = None;
+            if !matches!(
+                error,
+                PlaybackSourceError::Network | PlaybackSourceError::UrlExpired
+            ) {
+                core.source_selection = None;
+            }
             core.active_playback = None;
             core.snapshot_revision = core.snapshot_revision.saturating_add(1);
             core.snapshot()
@@ -2957,6 +2970,7 @@ mod tests {
             is_favorite: false,
             quality: AudioQuality::Lossless,
             availability: SongAvailability::Available,
+            unavailable_qualities: Vec::new(),
             audio_formats: Vec::new(),
             playback_capability: None,
             provider: None,
@@ -5326,6 +5340,7 @@ mod tests {
             );
             let mut track = song("unavailable-ladder", 10_000);
             track.quality = AudioQuality::Master;
+            let mut events = player.subscribe();
             let result = player
                 .play_tracks(PlayTracksRequest {
                     tracks: vec![track],
@@ -5343,7 +5358,21 @@ mod tests {
                 );
             } else {
                 assert_eq!(snapshot.playback_error.unwrap().code, "media-url-expired");
+                assert_eq!(
+                    snapshot.source_selection.unwrap().resolved_quality,
+                    AudioQuality::Standard
+                );
             }
+            let buffered: Vec<AudioQuality> = std::iter::from_fn(|| events.try_recv().ok())
+                .filter(|event| {
+                    event.event_type == "player.playback"
+                        && event.data["playbackState"] == "buffering"
+                })
+                .map(|event| {
+                    serde_json::from_value(event.data["sourceSelection"]["resolvedQuality"].clone())
+                        .unwrap()
+                })
+                .collect();
             let expected = vec![
                 AudioQuality::Master,
                 AudioQuality::Master,
@@ -5352,6 +5381,7 @@ mod tests {
                 AudioQuality::High,
                 AudioQuality::Standard,
             ];
+            assert_eq!(buffered, expected);
             assert_eq!(*resolver_calls.lock().unwrap(), expected);
             assert_eq!(*preparer_calls.lock().unwrap(), expected);
         }

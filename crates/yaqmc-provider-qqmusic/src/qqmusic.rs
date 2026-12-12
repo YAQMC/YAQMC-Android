@@ -31,6 +31,7 @@ mod cache;
 mod clock;
 mod entitlement;
 mod oauth;
+mod quality_inventory;
 mod redaction;
 mod transport;
 
@@ -61,9 +62,10 @@ use account::{
 use auth::{HomeRestore, QQMusicAuthService, TransportQQMusicAuthProtocol};
 use clock::{Clock, SystemClock};
 use entitlement::{
-    candidates_for_request, choose_source, ClientCapabilityState, PreviewRange, SourceCandidate,
+    candidates_for_lookup, choose_source, ClientCapabilityState, PreviewRange, SourceCandidate,
     VkeyAvailability,
 };
+use quality_inventory::CatalogFileSizes;
 use transport::{QqTransport, RedirectMode, ReqwestQqTransport, RetryClass, TransportRequest};
 use zeroize::Zeroize;
 
@@ -1845,7 +1847,10 @@ impl PlaybackSourceResolver for QQMusicService {
                 .client
                 .resolve_source(
                     song,
-                    quality,
+                    QualityRequest {
+                        preferred: quality,
+                        previous: None,
+                    },
                     session.as_ref(),
                     &entitlement,
                     epoch_guard,
@@ -1932,7 +1937,10 @@ impl PlaybackSourceResolver for QQMusicService {
             .client
             .resolve_source(
                 song,
-                preferred,
+                QualityRequest {
+                    preferred,
+                    previous: Some(failed),
+                },
                 session.as_ref(),
                 &entitlement,
                 epoch_guard,
@@ -1983,7 +1991,10 @@ impl PlaybackSourceResolver for QQMusicService {
             .client
             .resolve_source(
                 song,
-                AudioQualityPreference::High,
+                QualityRequest {
+                    preferred: AudioQualityPreference::High,
+                    previous: Some(failed),
+                },
                 session.as_ref(),
                 &entitlement,
                 epoch_guard,
@@ -2053,6 +2064,11 @@ fn map_provider_source_error(error: QQMusicError) -> PlaybackSourceError {
         | QQMusicError::Storage => PlaybackSourceError::UrlUnavailable,
         QQMusicError::Cancelled => PlaybackSourceError::Cancelled,
     }
+}
+
+struct QualityRequest<'a> {
+    preferred: AudioQualityPreference,
+    previous: Option<&'a PlaybackSourceSelection>,
 }
 
 #[derive(Clone)]
@@ -3069,12 +3085,16 @@ impl QQMusicClient {
     async fn resolve_source(
         &self,
         song: &Song,
-        preferred: AudioQualityPreference,
+        quality: QualityRequest<'_>,
         session: Option<&QQSession>,
         entitlement: &AccountEntitlement,
         epoch_guard: PlaybackEpochGuard,
         authenticated_transport: &dyn QqTransport,
     ) -> Result<ResolvedPlaybackSource, QQMusicError> {
+        let QualityRequest {
+            preferred,
+            previous,
+        } = quality;
         epoch_guard
             .validate()
             .map_err(|_| QQMusicError::Cancelled)?;
@@ -3084,8 +3104,40 @@ impl QQMusicClient {
             .as_deref()
             .filter(|value| !value.is_empty())
             .unwrap_or(&provider.track_id);
-        let candidates = source_candidates(&provider.track_id, media_mid);
-        let requested_candidates = candidates_for_request(preferred, entitlement, &candidates);
+        let mut candidates = source_candidates(&provider.track_id, media_mid);
+        let preview = match &song.playback_capability {
+            Some(PlaybackCapability::Preview { start_ms, end_ms }) => Some(PreviewRange {
+                start_ms: *start_ms,
+                end_ms: *end_ms,
+            }),
+            _ => None,
+        };
+        candidates.retain(|candidate| !candidate.preview || preview.is_some());
+        candidates.sort_by_key(|candidate| {
+            !song.audio_formats.iter().any(|format| {
+                format.quality == candidate.quality && format.codec == candidate.codec
+            })
+        });
+        let mut unavailable = song.unavailable_qualities.clone();
+        if let Some(previous) = previous {
+            unavailable.extend(
+                previous
+                    .quality_capabilities
+                    .iter()
+                    .filter_map(|capability| {
+                        (capability.resource
+                            == yaqmc_provider_api::ResourceCapabilityState::Unavailable)
+                            .then_some(capability.quality)
+                    }),
+            );
+        }
+        let requested_candidates = candidates_for_lookup(
+            preferred,
+            entitlement,
+            &candidates,
+            &unavailable,
+            previous.is_none(),
+        );
         let encrypted_candidates = requested_candidates
             .iter()
             .filter(|candidate| candidate.encrypted)
@@ -3252,17 +3304,15 @@ impl QQMusicClient {
                     known: encrypted_lookup_known,
                 }),
         );
-        let preview = match &song.playback_capability {
-            Some(PlaybackCapability::Preview { start_ms, end_ms }) => Some(PreviewRange {
-                start_ms: *start_ms,
-                end_ms: *end_ms,
-            }),
-            _ => None,
-        };
         let decision = choose_source(
             preferred,
             entitlement,
-            &song.audio_formats,
+            &unavailable,
+            if preferred == AudioQualityPreference::Automatic || previous.is_some() {
+                &song.audio_formats
+            } else {
+                &[]
+            },
             &candidates,
             &availability,
             preview,
@@ -3658,22 +3708,8 @@ struct NewAlbumDto {
 struct NewFileDto {
     #[serde(default)]
     media_mid: String,
-    #[serde(default)]
-    size_128mp3: u64,
-    #[serde(default)]
-    size_320mp3: u64,
-    #[serde(default)]
-    size_192aac: u64,
-    #[serde(default)]
-    size_flac: u64,
-    #[serde(default)]
-    size_hires: u64,
-    #[serde(default)]
-    hires_sample: u32,
-    #[serde(default)]
-    hires_bitdepth: u16,
-    #[serde(default)]
-    size_new: Vec<u64>,
+    #[serde(flatten)]
+    sizes: CatalogFileSizes,
     #[serde(default)]
     size_try: u64,
     #[serde(default)]
@@ -3714,20 +3750,8 @@ struct OldSongDto {
     cd_index: i64,
     #[serde(default, rename = "strMediaMid")]
     media_mid: String,
-    #[serde(default, rename = "size128")]
-    size_128: u64,
-    #[serde(default, rename = "size320")]
-    size_320: u64,
-    #[serde(default, rename = "sizeflac")]
-    size_flac: u64,
-    #[serde(default)]
-    size_hires: u64,
-    #[serde(default)]
-    hires_sample: u32,
-    #[serde(default)]
-    hires_bitdepth: u16,
-    #[serde(default)]
-    size_new: Vec<u64>,
+    #[serde(flatten)]
+    sizes: CatalogFileSizes,
     #[serde(default)]
     pay: OldPayDto,
     #[serde(default)]
@@ -3940,7 +3964,7 @@ fn normalize_new_song(raw: NewSongDto) -> Option<Song> {
         })
         .collect::<Vec<_>>();
     let album_title = clean_text(&non_empty(raw.album.title).unwrap_or(raw.album.name));
-    let formats = new_audio_formats(&raw.file);
+    let formats = raw.file.sizes.formats();
     let quality = highest_quality(&formats);
     let (availability, playback_capability) = new_playability(&raw.file, &raw.pay);
     let media_id = non_empty(raw.file.media_mid).unwrap_or_else(|| song_mid.clone());
@@ -3961,6 +3985,7 @@ fn normalize_new_song(raw: NewSongDto) -> Option<Song> {
         is_favorite: false,
         quality,
         availability,
+        unavailable_qualities: raw.file.sizes.unavailable(),
         audio_formats: formats,
         playback_capability: Some(playback_capability),
         provider: Some(ProviderTrackReference {
@@ -4047,7 +4072,8 @@ fn normalize_qm_song(raw: qqmusic_api::Song, fallback_track_number: u32) -> Opti
     } else {
         &raw.album.title
     });
-    let formats = qm_audio_formats(&raw.file);
+    let sizes = CatalogFileSizes::from(&raw.file);
+    let formats = sizes.formats();
     let quality = highest_quality(&formats);
     let (availability, playback_capability) = qm_playability(&raw.file, &raw.pay);
     let media_id = non_empty(raw.file.media_mid).unwrap_or_else(|| song_mid.clone());
@@ -4070,6 +4096,7 @@ fn normalize_qm_song(raw: qqmusic_api::Song, fallback_track_number: u32) -> Opti
         is_favorite: false,
         quality,
         availability,
+        unavailable_qualities: sizes.unavailable(),
         audio_formats: formats,
         playback_capability: Some(playback_capability),
         provider: Some(ProviderTrackReference {
@@ -4337,43 +4364,6 @@ fn normalize_qm_artist(
     })
 }
 
-fn qm_audio_formats(file: &qqmusic_api::File) -> Vec<AudioFormatInfo> {
-    let mut formats = Vec::new();
-    if file.size_new.first().is_some_and(|size| *size > 0) {
-        formats.push(AudioFormatInfo {
-            quality: AudioQuality::Master,
-            codec: AudioCodec::Flac,
-            bitrate_kbps: None,
-            sample_rate_hz: None,
-            bit_depth: None,
-            lossless: true,
-        });
-    }
-    if file.size_128mp3 > 0 {
-        formats.push(format_info(
-            AudioQuality::Standard,
-            AudioCodec::Mp3,
-            128,
-            false,
-        ));
-    }
-    if file.size_192aac > 0 {
-        formats.push(format_info(AudioQuality::High, AudioCodec::Aac, 192, false));
-    }
-    if file.size_320mp3 > 0 {
-        formats.push(format_info(AudioQuality::High, AudioCodec::Mp3, 320, false));
-    }
-    if file.size_flac > 0 {
-        formats.push(format_info(
-            AudioQuality::Lossless,
-            AudioCodec::Flac,
-            0,
-            true,
-        ));
-    }
-    formats
-}
-
 fn qm_playability(
     file: &qqmusic_api::File,
     pay: &qqmusic_api::Pay,
@@ -4413,7 +4403,7 @@ fn qm_playability(
 }
 
 fn normalize_old_song(raw: OldSongDto, fallback_track_number: u32) -> Option<Song> {
-    let formats = old_audio_formats(&raw);
+    let formats = raw.sizes.formats();
     let quality = highest_quality(&formats);
     let (availability, playback_capability) = old_playability(&raw.pay, &raw.preview);
     let song_mid = valid_mid(&raw.song_mid)?;
@@ -4455,6 +4445,7 @@ fn normalize_old_song(raw: OldSongDto, fallback_track_number: u32) -> Option<Son
         is_favorite: false,
         quality,
         availability,
+        unavailable_qualities: raw.sizes.unavailable(),
         audio_formats: formats,
         playback_capability: Some(playback_capability),
         provider: Some(ProviderTrackReference {
@@ -4467,110 +4458,6 @@ fn normalize_old_song(raw: OldSongDto, fallback_track_number: u32) -> Option<Son
             media_id: Some(media_id),
         }),
     })
-}
-
-fn new_audio_formats(file: &NewFileDto) -> Vec<AudioFormatInfo> {
-    let mut formats = Vec::new();
-    if file.size_new.first().is_some_and(|size| *size > 0) {
-        formats.push(AudioFormatInfo {
-            quality: AudioQuality::Master,
-            codec: AudioCodec::Flac,
-            bitrate_kbps: None,
-            sample_rate_hz: None,
-            bit_depth: None,
-            lossless: true,
-        });
-    }
-    if file.size_128mp3 > 0 {
-        formats.push(format_info(
-            AudioQuality::Standard,
-            AudioCodec::Mp3,
-            128,
-            false,
-        ));
-    }
-    if file.size_192aac > 0 {
-        formats.push(format_info(AudioQuality::High, AudioCodec::Aac, 192, false));
-    }
-    if file.size_320mp3 > 0 {
-        formats.push(format_info(AudioQuality::High, AudioCodec::Mp3, 320, false));
-    }
-    if file.size_flac > 0 {
-        formats.push(format_info(
-            AudioQuality::Lossless,
-            AudioCodec::Flac,
-            0,
-            true,
-        ));
-    }
-    if file.size_hires > 0 {
-        formats.push(hi_res_format(file.hires_sample, file.hires_bitdepth));
-    }
-    formats
-}
-
-fn old_audio_formats(song: &OldSongDto) -> Vec<AudioFormatInfo> {
-    let mut formats = Vec::new();
-    if song.size_new.first().is_some_and(|size| *size > 0) {
-        formats.push(AudioFormatInfo {
-            quality: AudioQuality::Master,
-            codec: AudioCodec::Flac,
-            bitrate_kbps: None,
-            sample_rate_hz: None,
-            bit_depth: None,
-            lossless: true,
-        });
-    }
-    if song.size_128 > 0 {
-        formats.push(format_info(
-            AudioQuality::Standard,
-            AudioCodec::Mp3,
-            128,
-            false,
-        ));
-    }
-    if song.size_320 > 0 {
-        formats.push(format_info(AudioQuality::High, AudioCodec::Mp3, 320, false));
-    }
-    if song.size_flac > 0 {
-        formats.push(format_info(
-            AudioQuality::Lossless,
-            AudioCodec::Flac,
-            0,
-            true,
-        ));
-    }
-    if song.size_hires > 0 {
-        formats.push(hi_res_format(song.hires_sample, song.hires_bitdepth));
-    }
-    formats
-}
-
-fn hi_res_format(sample_rate_hz: u32, bit_depth: u16) -> AudioFormatInfo {
-    AudioFormatInfo {
-        quality: AudioQuality::HiRes,
-        codec: AudioCodec::Flac,
-        bitrate_kbps: None,
-        sample_rate_hz: (sample_rate_hz > 0).then_some(sample_rate_hz),
-        bit_depth: (bit_depth > 0).then_some(bit_depth),
-        lossless: true,
-    }
-}
-
-fn format_info(
-    quality: AudioQuality,
-    codec: AudioCodec,
-    bitrate_kbps: u32,
-    lossless: bool,
-) -> AudioFormatInfo {
-    AudioFormatInfo {
-        quality,
-        codec,
-        bitrate_kbps: (bitrate_kbps > 0).then_some(bitrate_kbps),
-        sample_rate_hz: None,
-        bit_depth: None,
-        lossless,
-    }
 }
 
 fn highest_quality(formats: &[AudioFormatInfo]) -> AudioQuality {
@@ -5848,7 +5735,10 @@ mod tests {
             let source = client
                 .resolve_source(
                     &source_lookup_song(),
-                    AudioQualityPreference::Lossless,
+                    QualityRequest {
+                        preferred: AudioQualityPreference::Lossless,
+                        previous: None,
+                    },
                     Some(&session),
                     &source_lookup_entitlement(),
                     PlaybackEpochGuard::unrestricted(),
@@ -5881,7 +5771,10 @@ mod tests {
             Duration::from_secs(2),
             client.resolve_source(
                 &source_lookup_song(),
-                AudioQualityPreference::Lossless,
+                QualityRequest {
+                    preferred: AudioQualityPreference::Lossless,
+                    previous: None,
+                },
                 Some(&session),
                 &source_lookup_entitlement(),
                 PlaybackEpochGuard::unrestricted(),
@@ -5918,7 +5811,10 @@ mod tests {
             Duration::from_secs(2),
             client.resolve_source(
                 &source_lookup_song(),
-                AudioQualityPreference::Lossless,
+                QualityRequest {
+                    preferred: AudioQualityPreference::Lossless,
+                    previous: None,
+                },
                 Some(&session),
                 &source_lookup_entitlement(),
                 PlaybackEpochGuard::unrestricted(),
@@ -5959,7 +5855,10 @@ mod tests {
         let result = client
             .resolve_source(
                 &source_lookup_song(),
-                AudioQualityPreference::Lossless,
+                QualityRequest {
+                    preferred: AudioQualityPreference::Lossless,
+                    previous: None,
+                },
                 Some(&session),
                 &source_lookup_entitlement(),
                 PlaybackEpochGuard::unrestricted(),
@@ -6242,6 +6141,46 @@ mod tests {
     }
 
     #[test]
+    fn catalog_distinguishes_explicitly_missing_qualities_from_omitted_sizes() {
+        let raw: NewSongDto = serde_json::from_value(json!({
+            "mid": "TRACK", "name": "Track", "file": {
+                "size_128mp3": 128, "size_flac": 0, "size_hires": 0, "size_new": [0]
+            }
+        }))
+        .unwrap();
+        let song = serde_json::to_value(normalize_new_song(raw).unwrap()).unwrap();
+        assert_eq!(
+            song["unavailableQualities"],
+            json!(["lossless", "hi-res", "master"])
+        );
+        let raw: OldSongDto = serde_json::from_value(json!({
+            "songmid": "TRACK", "songname": "Track", "size128": 128
+        }))
+        .unwrap();
+        let partial = serde_json::to_value(normalize_old_song(raw, 1).unwrap()).unwrap();
+        assert!(partial.get("unavailableQualities").is_none());
+    }
+
+    #[test]
+    fn typed_catalog_preserves_aac_and_does_not_treat_defaulted_sizes_as_evidence() {
+        let file: qqmusic_api::File = serde_json::from_value(json!({
+            "size_96aac": 256, "size_new": [0]
+        }))
+        .unwrap();
+        let inventory = CatalogFileSizes::from(&file);
+        assert_eq!(inventory.unavailable(), vec![AudioQuality::Master]);
+        let formats = inventory.formats();
+        assert_eq!(formats.len(), 1);
+        assert_eq!(
+            (formats[0].quality, formats[0].codec),
+            (AudioQuality::Standard, AudioCodec::Aac)
+        );
+        assert!(CatalogFileSizes::from(&qqmusic_api::File::default())
+            .unavailable()
+            .is_empty());
+    }
+
+    #[test]
     fn native_catalog_hires_fields_preserve_sample_rate_and_bit_depth() {
         let file: NewFileDto = serde_json::from_value(json!({
             "size_hires": 42,
@@ -6251,7 +6190,7 @@ mod tests {
         .expect("Hi-Res file metadata");
 
         assert_eq!(
-            new_audio_formats(&file),
+            file.sizes.formats(),
             vec![AudioFormatInfo {
                 quality: AudioQuality::HiRes,
                 codec: AudioCodec::Flac,

@@ -42,6 +42,17 @@ class NativePlaybackModelsTest {
         assertEquals(3, state.entries.map { it.id }.distinct().size)
     }
 
+    @Test fun catalogRestrictionsApplyDuringLoadingAndStayWithTheirQueueEntry() {
+        val value = queue().put("playbackState", "loading")
+        value.getJSONArray("queue").getJSONObject(0)
+            .put("audioFormats", JSONArray("""[{"quality":"standard","codec":"mp3"}]"""))
+            .put("unavailableQualities", JSONArray(listOf("hi-res", "master")))
+        val restricted = NativePlayback.decode(value).selection.capabilities
+        assertEquals(listOf("hi-res", "master"), restricted.filter { it.unavailable }.map { it.quality })
+        val next = NativePlayback.decode(value.put("currentQueueEntryId", "b"))
+        assertTrue(next.selection.capabilities.isEmpty())
+    }
+
     @Test fun qualityKeepsRequestedResolvedAndAllCapabilityDimensions() {
         val state = NativePlayback.decode(queue().put("sourceSelection", JSONObject("""{
             "requestedQuality":"automatic","resolvedQuality":"high","fallbackReason":"account-rights","preview":true,

@@ -1782,6 +1782,7 @@ mod tests {
             is_favorite: false,
             quality: AudioQuality::Standard,
             availability: SongAvailability::Available,
+            unavailable_qualities: Vec::new(),
             audio_formats: Vec::new(),
             playback_capability: None,
             provider: profile_id.map(|profile_id| ProviderTrackReference {

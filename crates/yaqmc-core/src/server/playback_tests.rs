@@ -52,6 +52,7 @@ fn favorite_track(index: u32) -> Song {
         is_favorite: true,
         quality: AudioQuality::Lossless,
         availability: SongAvailability::Available,
+        unavailable_qualities: Vec::new(),
         audio_formats: [
             (AudioQuality::Standard, AudioCodec::Mp3, Some(128)),
             (AudioQuality::High, AudioCodec::Mp3, Some(320)),

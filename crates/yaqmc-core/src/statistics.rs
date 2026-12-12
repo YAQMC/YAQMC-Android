@@ -837,6 +837,7 @@ mod tests {
             is_favorite: false,
             quality: AudioQuality::High,
             availability: SongAvailability::Available,
+            unavailable_qualities: Vec::new(),
             audio_formats: Vec::new(),
             playback_capability: None,
             provider: Some(yaqmc_provider_api::ProviderTrackReference {

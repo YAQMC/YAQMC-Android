@@ -277,8 +277,37 @@ class NativePlaybackLiveTest {
         }
     }
 
+    @Test fun currentQualityReturnsToTheDefaultOnTheNextSong() = runBlocking {
+        withPlayback("quality-scope") { core, receipt ->
+            val default = core.objectResult("provider_status", NativeViewModel.provider()).getString("preferredQuality")
+            val home = core.objectResult("provider_home", NativeViewModel.provider().put("refresh", false))
+            val candidates = NativeModels.tracks(home.optJSONObject("guessSonglist")?.optJSONArray("tracks")) +
+                NativeModels.tracks(home.optJSONArray("radarSongs"))
+            val tracks = candidates.distinctBy { it.key }.filter {
+                it.json.optJSONObject("availability")?.text("status") == "available"
+            }.sortedBy { it.json.optJSONObject("playbackCapability")?.text("status") != "full" }.take(2)
+            assertEquals("Two playable recommendations are required", 2, tracks.size)
+            receipt.put("queueChanged", true)
+            val request = JSONObject().put("tracks", JSONArray(tracks.map { it.json })).put("shuffle", false)
+            core.invoke("player_play_tracks", JSONObject().put("request", request))
+            val first = awaitPlayer(core) { it.playing && it.position > 500 }
+            assertEquals(default, first.selection.requested)
+            val manual = if (default == "standard") "automatic" else "standard"
+            core.invoke("provider_set_current_quality", NativeViewModel.provider().put("quality", manual))
+            val changed = awaitPlayer(core) { it.playing && it.selection.requested == manual && it.position > 1_000 }
+            assertEquals(first.currentEntry?.id, changed.currentEntry?.id)
+            core.invoke("player_next")
+            val next = awaitPlayer(core) { it.playing && it.current?.key == tracks[1].key && it.position > 500 }
+            assertEquals(default, next.selection.requested)
+            receipt.put("defaultQuality", default).put("manualQuality", changed.selection.requested)
+                .put("nextQuality", next.selection.requested).put("nextPositionMs", next.position)
+                .put("firstPreview", first.selection.preview).put("nextPreview", next.selection.preview)
+        }
+    }
+
     @Test fun reportedTrackWithNoHiresFileFallsBackAndPlays() = runBlocking {
         withPlayback("hires-source") { core, receipt ->
+            val guest = core.objectResult("provider_account_snapshot", NativeViewModel.provider()).text("state") == "guest"
             val track = Track(core.objectResult("provider_song", NativeViewModel.provider().put("id", "qqmusic:track:003EXbLB4geLRQ")))
             assertEquals("寂寞烟火", track.title)
             receipt.put("queueChanged", true)
@@ -286,14 +315,24 @@ class NativePlaybackLiveTest {
             core.invoke("provider_set_current_quality", NativeViewModel.provider().put("quality", "hi-res"))
             val playing = awaitPlayer(core, 45000) { it.playing && it.position > 3000 }
             assertEquals("hi-res", playing.selection.requested)
-            assertEquals("source-unavailable", playing.selection.fallback)
             assertNotEquals("hi-res", playing.selection.resolved)
-            assertEquals("unavailable", playing.selection.capabilities.find { it.quality == "hi-res" }?.resource)
+            val hires = playing.selection.capabilities.single { it.quality == "hi-res" }
+            if (guest && track.json.optJSONObject("playbackCapability")?.text("status") == "preview") {
+                assertTrue(playing.selection.preview)
+                assertEquals("preview-only", playing.selection.fallback)
+                assertEquals("denied", hires.entitlement)
+            } else {
+                assertFalse(playing.selection.preview)
+                assertEquals("source-unavailable", playing.selection.fallback)
+                assertEquals("unavailable", hires.resource)
+            }
             receipt.put("requestedQuality", playing.selection.requested)
                 .put("resolvedQuality", playing.selection.resolved)
                 .put("fallbackReason", playing.selection.fallback)
                 .put("positionMs", playing.position)
-                .put("hiresResource", "unavailable")
+                .put("hiresResource", hires.resource)
+                .put("hiresEntitlement", hires.entitlement)
+                .put("preview", playing.selection.preview)
                 .put("errorCode", playing.errorCode)
         }
     }

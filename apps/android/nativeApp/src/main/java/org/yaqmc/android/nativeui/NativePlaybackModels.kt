@@ -47,6 +47,23 @@ internal data class PlayerState(
 }
 
 internal object NativePlayback {
+    private fun qualityCapabilities(track: Track?, selection: JSONObject?): List<QualityCapability> {
+        val capabilities = selection?.optJSONArray("qualityCapabilities").objects().map {
+            QualityCapability(it.text("quality"), it.text("entitlement", "unknown"),
+                it.text("resource", "unknown"), it.text("client", "unknown"))
+        }
+        // A restored queue or a fresh load can have catalog facts before the source resolves.
+        val missing = track?.json?.optJSONArray("unavailableQualities") ?: return capabilities
+        val byQuality = capabilities.associateByTo(linkedMapOf()) { it.quality }
+        for (index in 0 until missing.length()) {
+            val tier = missing.optString(index)
+            if (tier == "automatic" || tier !in qualities) continue
+            byQuality[tier] = byQuality[tier]?.copy(resource = "unavailable")
+                ?: QualityCapability(tier, "unknown", "unavailable", "unknown")
+        }
+        return byQuality.values.toList()
+    }
+
     fun decode(value: JSONObject, queue: List<Track> = NativeModels.tracks(value.optJSONArray("queue"))): PlayerState {
         val ids = value.optJSONArray("queueEntries").objects().map { it.text("id") }
         val authoritative = ids.size == queue.size && ids.all(String::isNotBlank) && ids.distinct().size == ids.size
@@ -65,7 +82,7 @@ internal object NativePlayback {
             mode = value.text("primaryPlaybackMode", if (repeat == "one") "repeat-one" else order),
             selection = SourceSelection(selection?.text("requestedQuality").orEmpty(), selection?.text("resolvedQuality").orEmpty(),
                 selection?.text("fallbackReason").orEmpty(), selection?.optBoolean("preview") == true,
-                selection?.optJSONArray("qualityCapabilities").objects().map { QualityCapability(it.text("quality"), it.text("entitlement", "unknown"), it.text("resource", "unknown"), it.text("client", "unknown")) }),
+                qualityCapabilities(queue.getOrNull(index), selection)),
             error = error?.text("message")?.takeIf(String::isNotBlank), errorCode = error?.text("code").orEmpty(), retryable = error?.optBoolean("retryable") == true,
             order = order, repeat = repeat, revision = value.optLong("snapshotRevision", -1), sampledAt = value.optLong("sampledAtMs"),
         )
