@@ -124,9 +124,11 @@ internal fun QualityPicker(current: String, selection: SourceSelection? = null, 
 
 @UnstableApi
 @Composable
-internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> Unit, queueEntry: QueueItem? = null, playbackOptions: Boolean = false, presetLayout: (() -> Unit)? = null) {
+internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> Unit, queueEntry: QueueItem? = null,
+    playbackOptions: Boolean = false, presetLayout: (() -> Unit)? = null, showSleepTimer: Boolean = playbackOptions) {
     var menu by remember(track.key, queueEntry?.id) { mutableStateOf(false) }
     var qualityDialog by remember(track.key) { mutableStateOf(false) }
+    var sleepDialog by remember { mutableStateOf(false) }
     val account by model.account.collectAsStateWithLifecycle()
     val favorites by model.favorites.collectAsStateWithLifecycle()
     val pending by model.pendingFavorites.collectAsStateWithLifecycle()
@@ -151,6 +153,10 @@ internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> U
             if (playbackOptions) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.native_queue)) }, onClick = { menu = false; model.openQueue() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.native_select_quality)) }, enabled = available && !qualityBusy, onClick = { menu = false; qualityDialog = true })
+            }
+            if (showSleepTimer) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.native_sleep_timer)) }, onClick = { menu = false; sleepDialog = true },
+                    modifier = Modifier.testTag("player-sleep-timer"))
             }
             if (queueEntry != null && !isCurrent) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.native_play_immediately)) }, enabled = available, onClick = { menu = false; model.playQueueEntry(queueEntry.id) })
@@ -177,6 +183,7 @@ internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> U
                 onClick = { menu = false; model.removeQueueEntry(queueEntry.id) })
         }
     }
+    if (sleepDialog) SleepTimerDialog(model.core) { sleepDialog = false }
     if (qualityDialog) NativeAlertDialog(onDismissRequest = { qualityDialog = false }, title = { Text(stringResource(R.string.native_select_quality)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { QualityChoices(player.selection.requested, player.selection) { qualityDialog = false; model.changeQuality(it, current = true) } } },
         confirmButton = { TextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
@@ -374,7 +381,7 @@ internal fun PresetNowPlaying(model: NativeViewModel, share: (Track) -> Unit) {
                     if (track.key in pending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     else Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, stringResource(if (favorite) R.string.native_unfavorite else R.string.native_favorite))
                 }
-                TrackMenu(track, model, share)
+                TrackMenu(track, model, share, showSleepTimer = true)
                 TextButton(onClick = { model.navigate(NativeRoute("lyric-settings")) }) { Text(stringResource(R.string.native_lyric_settings)) }
             }
             if (qualityBusy || player.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

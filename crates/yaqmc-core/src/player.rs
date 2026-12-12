@@ -288,6 +288,7 @@ struct ActivePlayback {
 
 #[derive(Default)]
 struct PlayerCore {
+    sleep_timer: Option<(Instant, bool)>,
     queue: Vec<Song>,
     queue_entry_ids: Vec<String>,
     current_index: Option<usize>,
@@ -316,6 +317,14 @@ struct PlayerCore {
 }
 
 impl PlayerCore {
+    fn play_when_ready(&self) -> bool {
+        self.playback_state == PlaybackState::Playing
+            || (matches!(
+                self.playback_state,
+                PlaybackState::Loading | PlaybackState::Buffering
+            ) && self.loading_autoplay)
+    }
+
     fn current_entry_id(&self) -> Option<&str> {
         self.current_index
             .and_then(|index| self.queue_entry_ids.get(index))
@@ -438,11 +447,7 @@ impl PlayerCore {
             current_queue_entry_id: self.current_entry_id().map(str::to_owned),
             position_ms: self.position_ms,
             is_playing: self.playback_state == PlaybackState::Playing,
-            play_when_ready: self.playback_state == PlaybackState::Playing
-                || (matches!(
-                    self.playback_state,
-                    PlaybackState::Loading | PlaybackState::Buffering
-                ) && self.loading_autoplay),
+            play_when_ready: self.play_when_ready(),
             volume: self.volume,
             is_muted: self.is_muted,
             repeat: self.repeat,
@@ -1102,6 +1107,24 @@ impl PlayerService {
             Ok(())
         })
         .await
+    }
+
+    pub async fn set_sleep_timer(&self, minutes: Option<u16>, finish_track: bool) {
+        self.core.write().await.sleep_timer = minutes.map(|minutes| {
+            let duration = Duration::from_secs(u64::from(minutes) * 60);
+            (Instant::now() + duration, finish_track)
+        });
+    }
+
+    pub async fn sleep_timer(&self) -> Option<(u64, bool)> {
+        self.core
+            .read()
+            .await
+            .sleep_timer
+            .map(|(deadline, finish)| {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                (remaining.as_millis() as u64, finish)
+            })
     }
 
     pub async fn set_volume(&self, volume: f64) -> Result<PlayerSnapshot, PlayerError> {
@@ -2214,6 +2237,7 @@ impl PlayerService {
                     snapshot,
                     should_advance,
                     playback_changed,
+                    sleep_expired,
                     lyric_state,
                     recovery,
                     eos_session,
@@ -2319,6 +2343,13 @@ impl PlayerService {
                     let matches = engine_matches_core(&engine, &core);
                     let should_advance = !hold_active
                         && natural_end_of_stream(&engine, &core, previous_state, stalled);
+                    // Consume the timer before repeat, queue continuation or an automatic URL retry.
+                    let sleep_expired = core.sleep_timer.is_some_and(|(deadline, finish)| {
+                        now >= deadline && (!finish || should_advance || !core.play_when_ready())
+                    });
+                    if sleep_expired {
+                        core.sleep_timer = None;
+                    }
                     if stalled && last_stall_log.elapsed() >= Duration::from_secs(2) {
                         last_stall_log = now;
                         tracing::info!(
@@ -2376,12 +2407,28 @@ impl PlayerService {
                         snapshot,
                         should_advance,
                         previous_state != core.playback_state,
+                        sleep_expired,
                         lyrics,
                         recovery,
                         eos_session,
                     )
                 };
 
+                if sleep_expired && service.session_id.load(Ordering::Acquire) == eos_session {
+                    service.publish("player.sleepTimerExpired", &());
+                    if should_advance {
+                        service.publish_transition(PlaybackTransitionReason::Completed);
+                        service.mark_ended().await;
+                        continue;
+                    }
+                    if snapshot.play_when_ready {
+                        if recovery.is_some() {
+                            service.recovery_running.store(false, Ordering::Release);
+                        }
+                        let _ = service.pause().await;
+                        continue;
+                    }
+                }
                 if playback_changed {
                     service.publish("player.playback", &snapshot);
                 }
@@ -4582,6 +4629,73 @@ mod tests {
             }
         }
         panic!("{label}: isPlaying=true but positionMs did not advance from {start} (last {last})");
+    }
+
+    #[tokio::test]
+    async fn sleep_timer_waits_for_eos_before_repeat_or_advance() {
+        for repeat in [RepeatMode::Off, RepeatMode::One, RepeatMode::All] {
+            let engine = Arc::new(crate::audio::TestAudioEngine::default());
+            let player = test_runtime_player(Arc::clone(&engine));
+            player
+                .play_tracks(PlayTracksRequest {
+                    tracks: vec![song("one", 10_000), song("two", 10_000)],
+                    start_at_id: None,
+                    shuffle: None,
+                })
+                .await
+                .unwrap();
+            player.set_repeat(repeat).await;
+            player.core.write().await.sleep_timer = Some((Instant::now(), true));
+            player.start_clock();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(player.sleep_timer().await, Some((0, true)));
+            assert!(player.snapshot().await.is_playing);
+            engine.finish();
+            let ended = wait_player_until(&player, Duration::from_secs(2), |s| {
+                s.playback_state == PlaybackState::Ended
+            })
+            .await;
+            assert_eq!(ended.playback_state, PlaybackState::Ended);
+            assert_eq!(ended.current_index, Some(0));
+            assert_eq!(engine.load_count(), 1);
+            assert!(player.sleep_timer().await.is_none());
+            player.stop_clock();
+        }
+    }
+
+    #[tokio::test]
+    async fn sleep_timer_can_be_replaced_cancelled_and_pause_once() {
+        let engine = Arc::new(crate::audio::TestAudioEngine::default());
+        let player = test_runtime_player(Arc::clone(&engine));
+        player
+            .play_tracks(PlayTracksRequest {
+                tracks: vec![song("one", 10_000)],
+                start_at_id: None,
+                shuffle: None,
+            })
+            .await
+            .unwrap();
+        player.set_sleep_timer(Some(15), true).await;
+        player.set_sleep_timer(Some(30), false).await;
+        assert!(matches!(
+            player.sleep_timer().await,
+            Some((1_790_000..=1_800_000, false))
+        ));
+        player.set_sleep_timer(None, false).await;
+        assert!(player.sleep_timer().await.is_none());
+        player.start_clock();
+        player.core.write().await.sleep_timer = Some((Instant::now(), false));
+        let paused = wait_player_until(&player, Duration::from_secs(2), |s| {
+            s.playback_state == PlaybackState::Paused
+        })
+        .await;
+        assert_eq!(paused.playback_state, PlaybackState::Paused);
+        assert!(!engine.snapshot().playing);
+        assert!(player.sleep_timer().await.is_none());
+        player.play().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(player.snapshot().await.is_playing);
+        player.stop_clock();
     }
 
     #[tokio::test]

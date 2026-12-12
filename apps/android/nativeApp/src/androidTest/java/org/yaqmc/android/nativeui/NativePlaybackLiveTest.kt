@@ -95,6 +95,39 @@ class NativePlaybackLiveTest {
         }
     }
 
+    @Test fun sleepTimerPausesInBackgroundAndStopsBeforeRepeat() = runBlocking {
+        withPlayback("sleep-timer", liveProvider = false) { core, receipt ->
+            check(core.invoke("player_get_sleep_timer") == null)
+            val tracks = JSONArray(listOf(fixture("timer").json.put("durationMs", 70_000), fixture("next").json))
+            val request = JSONObject().put("tracks", tracks).put("shuffle", false)
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            val wakeAfterTest = power.isInteractive
+            receipt.put("queueChanged", true)
+            try {
+                for (finish in listOf(false, true)) {
+                    core.invoke("player_play_tracks", JSONObject().put("request", request))
+                    core.invoke("player_set_repeat", JSONObject().put("mode", "one"))
+                    awaitPlayer(core) { it.playing && it.position > 100 }
+                    core.invoke("player_set_sleep_timer", JSONObject().put("minutes", 1).put("finishTrack", finish))
+                    shell("input keyevent KEYCODE_HOME")
+                    if (power.isInteractive) shell("input keyevent KEYCODE_SLEEP")
+                    delay(2_000)
+                    assertFalse(power.isInteractive)
+                    val stopped = awaitPlayer(core, 80_000) { it.phase == if (finish) "ended" else "paused" }
+                    assertEquals("native-probe-timer", stopped.current?.id)
+                    if (finish) assertEquals(70_000L, stopped.position)
+                    else assertTrue(stopped.position in 58_000L..65_000L)
+                    assertNull(core.invoke("player_get_sleep_timer"))
+                    receipt.put(if (finish) "finishedAtMs" else "pausedAtMs", stopped.position)
+                    if (wakeAfterTest) shell("input keyevent KEYCODE_WAKEUP")
+                }
+            } finally {
+                if (wakeAfterTest) shell("input keyevent KEYCODE_WAKEUP")
+                core.invoke("player_set_sleep_timer", JSONObject().put("minutes", JSONObject.NULL).put("finishTrack", false))
+            }
+        }
+    }
+
     @Test fun transportBackgroundNotificationMediaControllerAndDeepLink() = runBlocking {
         withPlayback("transport", liveProvider = false) { core, receipt ->
             val available = listOf(fixture("first"), fixture("second"))

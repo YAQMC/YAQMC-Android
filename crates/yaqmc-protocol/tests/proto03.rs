@@ -9,12 +9,18 @@ use yaqmc_protocol::{
 #[test]
 fn registry_is_the_single_source_of_truth_for_native_and_host_methods() {
     let registry = methods();
-    assert_eq!(registry.len(), 208);
+    assert_eq!(registry.len(), 210);
     let names: HashSet<&str> = registry.iter().map(|spec| spec.name).collect();
     assert_eq!(names.len(), registry.len());
     assert!(method("player_snapshot").is_some());
     assert!(method("lyrics_surface_unlock").is_some());
-    for name in ["qqmusic_song", "qqmusic_artist", "qqmusic_artist_catalog"] {
+    for name in [
+        "qqmusic_song",
+        "qqmusic_artist",
+        "qqmusic_artist_catalog",
+        "player_set_sleep_timer",
+        "player_get_sleep_timer",
+    ] {
         let spec = method(name).expect(name);
         assert_eq!(spec.owner, MethodOwner::Core);
         assert_eq!(

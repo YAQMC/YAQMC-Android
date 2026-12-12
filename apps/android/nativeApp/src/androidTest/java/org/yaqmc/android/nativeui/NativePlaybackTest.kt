@@ -597,6 +597,34 @@ class NativePlaybackTest {
         assertEquals("e0", model.player.value.currentEntry?.id)
     }
 
+    @Test fun sleepTimerCanBeStartedInspectedAndCancelledFromThePlayer() {
+        install("player", chinese = true)
+        fun openTimer() {
+            compose.onNodeWithContentDescription("沿着海岸线等一场日落的更多操作").performClick()
+            compose.onNodeWithTag("player-sleep-timer").performScrollTo().performClick()
+        }
+        openTimer()
+        compose.onNodeWithTag("sleep-finish-track").assertIsOn()
+        capture("daily-sleep-timer")
+        compose.onNodeWithTag("sleep-minutes").performTextReplacement("1441")
+        compose.onNodeWithTag("sleep-submit").assertIsNotEnabled()
+        compose.onNodeWithTag("sleep-minutes").performTextReplacement("1")
+        compose.onNodeWithTag("sleep-finish-track").performClick()
+        compose.onNodeWithTag("sleep-submit").performClick()
+        awaitCall("player_set_sleep_timer")
+        val request = core.calls.last { it.first == "player_set_sleep_timer" }.second
+        assertEquals(1, request.getInt("minutes"))
+        assertFalse(request.getBoolean("finishTrack"))
+        openTimer()
+        compose.onNodeWithText("剩余 1 分钟").assertIsDisplayed()
+        compose.onNodeWithText("到点立即暂停").assertIsDisplayed()
+        compose.onNodeWithTag("sleep-submit").performClick()
+        compose.waitUntil(5000) { core.calls.count { it.first == "player_set_sleep_timer" } == 2 }
+        assertTrue(core.calls.last { it.first == "player_set_sleep_timer" }.second.isNull("minutes"))
+        openTimer()
+        compose.onNodeWithTag("sleep-minutes").assertIsDisplayed()
+    }
+
     @Test fun qualityShowsAutomaticResolutionAndDisablesOnlyKnownRestrictions() {
         install("player")
         compose.onNodeWithTag("quality-picker").performScrollTo().performClick()
@@ -804,6 +832,7 @@ class NativePlaybackTest {
     }
 
     private class PlaybackCore : NativeCoreApi {
+        private var timer: JSONArray? = null
         val calls = CopyOnWriteArrayList<Pair<String, JSONObject>>()
         var lyricDocument = JSONObject()
         var preview = false
@@ -814,6 +843,12 @@ class NativePlaybackTest {
             calls += method to JSONObject(params.toString())
             override?.invoke(method, params)?.let { return it }
             return when (method) {
+                "player_get_sleep_timer" -> timer
+                "player_set_sleep_timer" -> {
+                    timer = if (params.isNull("minutes")) null else JSONArray()
+                        .put(params.getLong("minutes") * 60_000).put(params.getBoolean("finishTrack"))
+                    null
+                }
                 "provider_home" -> JSONObject()
                 "provider_lyrics" -> lyricDocument
                 "provider_account_snapshot" -> JSONObject("""{"state":"guest","capabilities":{}}""")

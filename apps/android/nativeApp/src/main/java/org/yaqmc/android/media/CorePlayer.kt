@@ -182,6 +182,11 @@ class CorePlayer(
 
     override fun onCoreEvent(sequence: Long, channel: String, json: String) {
         if (channel == "player://snapshot") applySnapshot(json)
+        // Expiry during a call or transient focus loss also cancels automatic resume.
+        if (channel == "api://event" && json.contains("player.sleepTimerExpired") &&
+            runCatching { JSONObject(json).optString("type") }.getOrNull() == "player.sleepTimerExpired") {
+            handler.post { onUserPause() }
+        }
     }
 
     private fun invokeCore(

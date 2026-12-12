@@ -418,6 +418,16 @@ const METHODS: &[MethodSpec] = &[
     player_snapshot_spec("player_previous", OriginClass::Surfaces),
     player_snapshot_spec("player_seek", OriginClass::Main),
     player_snapshot_spec("player_set_volume", OriginClass::Main),
+    spec(
+        "player_set_sleep_timer",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
+    spec(
+        "player_get_sleep_timer",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
     player_snapshot_spec("player_toggle_muted", OriginClass::Main),
     player_snapshot_spec("player_toggle_shuffle", OriginClass::Main),
     player_snapshot_spec("player_set_shuffle", OriginClass::Main),

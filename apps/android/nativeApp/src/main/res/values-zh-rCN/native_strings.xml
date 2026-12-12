@@ -80,6 +80,16 @@
     <string name="native_quality_hires">Hi-Res</string>
     <string name="native_quality_master">臻品</string>
     <string name="native_select_quality">选择音质</string>
+    <string name="native_sleep_timer">睡眠定时</string>
+    <string name="native_sleep_duration">时长（1–1440 分钟）</string>
+    <string name="native_sleep_minutes">%1$s 分钟</string>
+    <string name="native_sleep_finish">到点后播完当前歌曲</string>
+    <string name="native_sleep_immediate">到点立即暂停</string>
+    <string name="native_sleep_remaining">剩余 %1$d 分钟</string>
+    <string name="native_sleep_waiting">当前歌曲播完后暂停</string>
+    <string name="native_sleep_start">开始计时</string>
+    <string name="native_sleep_cancel">关闭定时</string>
+    <string name="native_sleep_failed">睡眠定时更新失败</string>
     <string name="native_queue_count">播放队列 · %1$d</string>
     <string name="native_select_song">选择一首歌曲开始播放</string>
     <string name="native_progress">播放进度</string>

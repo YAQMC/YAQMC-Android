@@ -80,6 +80,16 @@
     <string name="native_quality_hires">Hi-Res</string>
     <string name="native_quality_master">Master</string>
     <string name="native_select_quality">Select audio quality</string>
+    <string name="native_sleep_timer">Sleep timer</string>
+    <string name="native_sleep_duration">Minutes (1–1440)</string>
+    <string name="native_sleep_minutes">%1$s min</string>
+    <string name="native_sleep_finish">Finish the song when time is up</string>
+    <string name="native_sleep_immediate">Pause when time is up</string>
+    <string name="native_sleep_remaining">%1$d min left</string>
+    <string name="native_sleep_waiting">Playback will stop after this song</string>
+    <string name="native_sleep_start">Start timer</string>
+    <string name="native_sleep_cancel">Turn off timer</string>
+    <string name="native_sleep_failed">Couldn’t update the sleep timer</string>
     <string name="native_queue_count">Play queue · %1$d</string>
     <string name="native_select_song">Choose a song to start playing</string>
     <string name="native_progress">Playback progress</string>
