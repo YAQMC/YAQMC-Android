@@ -97,6 +97,10 @@ class NativePreferencesTest {
     @Test fun localeMatchingRetainsOldClientOrderAndFallback() {
         val system = NativePreferences()
         assertEquals("zh-CN", system.resolvedLanguage(listOf("fr-FR", "zh_SG", "en-US")))
+        assertEquals("zh-CN", system.resolvedLanguage(listOf("zh-Hans-CN", "en-US")))
+        assertEquals("zh-CN", system.resolvedLanguage(listOf("zh-Hans")))
+        assertEquals("zh-CN", system.resolvedLanguage(listOf("zh")))
+        assertEquals("en-US", system.resolvedLanguage(listOf("zh-Hant-TW", "en-US")))
         assertEquals("en-US", system.resolvedLanguage(listOf("en-GB", "zh-CN")))
         assertEquals("en-US", system.resolvedLanguage(listOf("zh-TW", "ja-JP")))
         assertEquals("en-US", system.resolvedLanguage(emptyList()))

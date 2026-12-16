@@ -25,9 +25,12 @@ internal data class NativePreferences(
     fun resolvedLanguage(systemLanguages: List<String>): String {
         if (language != "system") return language
         for (candidate in systemLanguages) {
-            val normalized = candidate.replace('_', '-').lowercase(Locale.ROOT)
-            if (normalized == "zh" || normalized.startsWith("zh-cn") || normalized.startsWith("zh-sg")) return "zh-CN"
-            if (normalized == "en" || normalized.startsWith("en-")) return "en-US"
+            val locale = Locale.forLanguageTag(candidate.replace('_', '-'))
+            if (locale.language == "zh") {
+                val traditional = locale.script.equals("Hant", ignoreCase = true) ||
+                    locale.country.uppercase(Locale.ROOT) in setOf("TW", "HK", "MO")
+                if (!traditional) return "zh-CN"
+            } else if (locale.language == "en") return "en-US"
         }
         return "en-US"
     }
