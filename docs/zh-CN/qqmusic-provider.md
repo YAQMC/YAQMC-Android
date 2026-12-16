@@ -1,16 +1,16 @@
 # QQ 音乐提供器
 
-本文说明当前原生 Android 客户端的接入结构和维护边界。工程入口与全流程检查见[开发指南](../development.md)，依赖的精确版本以 [Cargo manifest](../../crates/yaqmc-provider-qqmusic/Cargo.toml) 和 [Cargo.lock](../../Cargo.lock) 为准。
+本文说明当前原生 Android 客户端的接入结构和维护边界。工程入口与全流程检查见[开发指南](../development.md)，共享 Rust 层的精确版本以 [Cargo manifest](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/Cargo.toml) 和 [Cargo.lock](../../Cargo.lock) 为准。
 
 ## 实现结构
 
-| 层次         | 职责与入口                                                                                                                                                                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Android 界面 | `NativeViewModel` 协调页面和操作，使用规范化模型展示搜索、详情、账号与音乐库                                                                                                                                                                           |
-| Android 宿主 | [CoreManager](../../apps/android/nativeApp/src/main/java/org/yaqmc/android/core/CoreManager.kt) 管理 Core 与凭据回调；[OAuthActivity](../../apps/android/nativeApp/src/main/java/org/yaqmc/android/OAuthActivity.kt) 承接授权页面                      |
-| JNI 与 Core  | [yaqmc-android](../../crates/yaqmc-android/src/lib.rs) 桥接调用；Rust Core 管理实际播放、队列、推荐会话与持久化                                                                                                                                        |
-| 提供器接口   | [yaqmc-provider-api](../../crates/yaqmc-provider-api/src/lib.rs) 定义账号、目录、音源、歌词等边界                                                                                                                                                      |
-| QQ 音乐实现  | [adapter.rs](../../crates/yaqmc-provider-qqmusic/src/adapter.rs) 适配接口，[qqmusic.rs](../../crates/yaqmc-provider-qqmusic/src/qqmusic.rs) 协调提供器业务，[qmapi](../../crates/yaqmc-provider-qqmusic/src/qmapi/mod.rs) 接入固定版本的 `qqmusic-api` |
+| 层次         | 职责与入口                                                                                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Android 界面 | `NativeViewModel` 协调页面和操作，使用规范化模型展示搜索、详情、账号与音乐库                                                                                                                                                                      |
+| Android 宿主 | [CoreManager](../../apps/android/nativeApp/src/main/java/org/yaqmc/android/core/CoreManager.kt) 管理 Core 与凭据回调；[OAuthActivity](../../apps/android/nativeApp/src/main/java/org/yaqmc/android/OAuthActivity.kt) 承接授权页面                 |
+| JNI 与 Core  | [yaqmc-android](../../crates/yaqmc-android/src/lib.rs) 桥接调用；Rust Core 管理实际播放、队列、推荐会话与持久化                                                                                                                                   |
+| 提供器接口   | [yaqmc-provider-api](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-api/src/lib.rs) 定义账号、目录、音源、歌词等边界                                                                                                              |
+| QQ 音乐实现  | [qqmusic.rs](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/src/qqmusic.rs) 协调提供器业务，[qmapi](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/src/qmapi/mod.rs) 接入固定版本的 `qqmusic-api` |
 
 目录搜索和详情、清晰音源、歌词获取及解密、QMC 解密、部分凭据和原始账号写入由固定依赖承担；YAQMC 保留 OAuth / 手机授权编排、权益与音源选择、加密音源请求、写入结果协调、缓存和页面数据映射。具体分工随实际源码维护。
 
@@ -26,7 +26,7 @@ Android 凭据通过 [CredentialStore](../../apps/android/nativeApp/src/main/jav
 
 实体使用带提供器与类型的规范身份；原生引用中的必要字段在边界内传递。公开目录信息、账号权限、音源是否存在和实际播放结果分别处理。
 
-音质候选按账号权益和实际返回结果解析，播放器显示实际音质。加密音源密钥用于原生解码路径，媒体缓存保存密文；请求、解密和可用性选择入口见 [qqmusic.rs](../../crates/yaqmc-provider-qqmusic/src/qqmusic.rs)、[QMC 适配](../../crates/yaqmc-provider-qqmusic/src/qmapi/qmc.rs)和[歌词适配](../../crates/yaqmc-provider-qqmusic/src/qmapi/lyric.rs)。
+音质候选按账号权益和实际返回结果解析，播放器显示实际音质。加密音源密钥用于原生解码路径，媒体缓存保存密文；请求、解密和可用性选择入口见共享仓库中的 [qqmusic.rs](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/src/qqmusic.rs)、[QMC 适配](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/src/qmapi/qmc.rs)和[歌词适配](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/src/qmapi/lyric.rs)。
 
 歌词规范化后提供逐行、逐字时间和翻译 / 罗马音。界面的时间偏移、定位和跟随行为由相关模型与 Compose 实现共同检查。
 

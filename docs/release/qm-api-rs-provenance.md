@@ -1,6 +1,6 @@
 # qm-api-rs 来源审计记录
 
-> 适用范围：2026-09-06 对下述固定提交的来源审计。证据保留原范围，当前依赖以 [manifest](../../crates/yaqmc-provider-qqmusic/Cargo.toml) 和 [Cargo.lock](../../Cargo.lock) 为准，发布要求见[对应源码交付政策](../../CORRESPONDING_SOURCE_POLICY.md)。
+> 适用范围：2026-09-06 对下述固定提交的来源审计。证据保留原范围，当前依赖以 [共享提供器 manifest](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/Cargo.toml) 和 [Cargo.lock](../../Cargo.lock) 为准，发布要求见[对应源码交付政策](../../CORRESPONDING_SOURCE_POLICY.md)。
 
 Recorded decision: **PASS** at reviewed revision
 `7d0f6e18b1d1d89a06cc5964e9c057acb0926ea5`.

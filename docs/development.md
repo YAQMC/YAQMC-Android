@@ -112,17 +112,14 @@ Gradle 从根目录 `package.json` 读取版本，从 Git 读取源码提交，�
 
 ## 工程结构
 
-| 目录                            | 内容                                      |
-| ------------------------------- | ----------------------------------------- |
-| `apps/android/nativeApp`        | Kotlin / Compose 界面、Android 宿主和测试 |
-| `crates/yaqmc-android`          | Rust JNI 桥接                             |
-| `crates/yaqmc-core`             | 实际播放、队列、推荐会话与持久化          |
-| `crates/yaqmc-provider-api`     | 音乐提供器的数据结构与接口                |
-| `crates/yaqmc-provider-qqmusic` | QQ 音乐接入                               |
-| `crates/yaqmc-protocol`         | 通信协议和 JVM 测试使用的契约样本         |
-| `assets`                        | 品牌资源                                  |
-| `scripts`、`.github`            | 可选构建工具和自动检查                    |
-| `docs`                          | 协议、许可证与来源资料                    |
+| 目录                     | 内容                                         |
+| ------------------------ | -------------------------------------------- |
+| `apps/android/nativeApp` | Kotlin / Compose 界面、Android 宿主和测试    |
+| `crates/yaqmc-android`   | Rust JNI 桥接，锁定引用共享 Rust 层          |
+| `YAQMC` 共享 Rust 层     | 协议、Core、提供器与 QQ 音乐实现（固定提交） |
+| `assets`                 | 品牌资源                                     |
+| `scripts`、`.github`     | 可选构建工具和自动检查                       |
+| `docs`                   | 协议、许可证与来源资料                       |
 
 Android Kotlin 源码位于 `nativeApp/src/main/java/org/yaqmc/android/`：
 
@@ -132,7 +129,7 @@ Android Kotlin 源码位于 `nativeApp/src/main/java/org/yaqmc/android/`：
 - `update/`：版本检查；`OAuthActivity` 承接授权登录。
 - `plugin/`：SAF 文件句柄、包暂存与开发目录适配；`nativeui/NativePlugins` 连接共享插件宿主与原生页面。
 
-插件的包检查、权限、私有数据、API v3 Component、商店和更新事务复用 `YAQMC/YAQMC` 的 Rust 实现，WIT 位于 `wit/yaqmc-provider`。manifest v1 的 API v1/v2/v4/v5/v6 使用上游 Worker bootstrap；声明式贡献映射到 Compose。歌词插件场景在受限的本地 WebView 中运行上游 React 场景、AMLL、CSS 与 Canvas 实现，普通歌词页继续使用 Compose。共享前端源码与固定来源保存在 `nativeApp/src/main/plugin-runtime/upstream/SOURCE.json`。
+插件的包检查、权限、私有数据、API v3 Component、商店和更新事务复用 `YAQMC/YAQMC` 的 Rust 实现，WIT 位于共享仓库的 `wit/yaqmc-provider`。manifest v1 的 API v1/v2/v4/v5/v6 使用上游 Worker bootstrap；声明式贡献映射到 Compose。歌词插件场景在受限的本地 WebView 中运行上游 React 场景、AMLL、CSS 与 Canvas 实现，普通歌词页继续使用 Compose。共享前端源码与固定来源保存在 `nativeApp/src/main/plugin-runtime/upstream/SOURCE.json`。
 
 Gradle 直接使用已提交的插件浏览器资源，不需要 npm。更新共享前端源码或其依赖后执行 `node scripts/build-plugin-runtime.mjs`；`npm test` 检查生成资源同步。WebView 禁止任意导航、文件与网络访问，插件网络和文件操作经 Core 权限及 Android SAF 执行。开发目录通过持久 URI 授权读取，每次建立独立快照交给 Core，不向插件暴露系统路径。Wasm 编译缓存纳入应用缓存查看与清理。
 
@@ -165,11 +162,10 @@ Rust 和仓库检查，在仓库根目录运行：
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy -p yaqmc-core -p yaqmc-protocol -p yaqmc-provider-api -p yaqmc-provider-qqmusic --all-targets --locked -- -D warnings
-cargo test -p yaqmc-core -p yaqmc-protocol -p yaqmc-provider-api -p yaqmc-provider-qqmusic --all-targets --locked
+cargo clippy -p yaqmc-android --all-targets --locked -- -D warnings
+cargo test -p yaqmc-android --locked
 npm ci
 npm test
-npm run contracts:check
 npm run docs:check
 npm run format:check
 npm run provenance:enforce

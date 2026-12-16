@@ -69,9 +69,9 @@ Revision: `aea76301a08678100ec677cb61a8458bc75662ec`
 | `QMCDecode/QMCipher.swift` `QMRC4Cipher`                        | `src/qmc.rs` `Qmc2Rc4` / `decrypt_in_place`                         | Independent Rust rewrite of the 128-byte first segment and 5,120-byte segmented RC4 stream.                                                 |
 | `QMCDecode/QMCKeyDecoder.swift` and `QMCDecode/TeaCipher.swift` | `src/qmc.rs` `derive_key`, `simple_make_key`, `decrypt_tencent_tea` | Independent Rust rewrite of ekey TEA unwrapping after any EncV2 outer wrapper is removed.                                                   |
 
-The YAQMC file `crates/yaqmc-provider-qqmusic/src/qmc.rs` now only validates
+The YAQMC file `YAQMC/crates/yaqmc-provider-qqmusic/src/qmc.rs` now only validates
 and redacts the media key before selecting
-`crates/yaqmc-provider-qqmusic/src/qmapi/qmc.rs`'s `QmapiQmcDecryptor`. That
+`YAQMC/crates/yaqmc-provider-qqmusic/src/qmapi/qmc.rs`'s `QmapiQmcDecryptor`. That
 adapter delegates Map, segmented-RC4, and ekey processing to the pinned symbols
 above; the former duplicate in-tree cipher and TEA implementation was retired
 when the production provider cut over to the pinned dependency.

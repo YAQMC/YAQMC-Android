@@ -1,4 +1,4 @@
-name: Android Core and repository checks
+name: Android native bridge and repository checks
 
 on:
   push:
@@ -23,20 +23,11 @@ jobs:
         with:
           toolchain: '1.88.0'
           components: rustfmt, clippy
-      - name: Install host test dependencies
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config pulseaudio
-      - name: Start a realtime virtual audio output
-        run: |
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=yaqmc_ci rate=48000 channels=2
-          pactl set-default-sink yaqmc_ci
-          pactl info | grep -F 'Default Sink: yaqmc_ci'
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run docs:check
       - run: npm run provenance:enforce
       - run: npm run format:check
       - run: cargo fmt --all -- --check
-      - run: cargo clippy -p yaqmc-core -p yaqmc-protocol -p yaqmc-provider-api -p yaqmc-provider-qqmusic --all-targets --locked -- -D warnings
-      - run: cargo test -p yaqmc-core -p yaqmc-protocol -p yaqmc-provider-api -p yaqmc-provider-qqmusic --all-targets --locked
-      - run: npm run contracts:check
+      - run: cargo clippy -p yaqmc-android --all-targets --locked -- -D warnings
+      - run: cargo test -p yaqmc-android --locked
