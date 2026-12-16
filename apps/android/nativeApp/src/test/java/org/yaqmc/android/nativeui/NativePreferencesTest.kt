@@ -41,8 +41,8 @@ class NativePreferencesTest {
         val storage = MemoryPreferences(mutableMapOf("theme" to "dark", "language" to "zh-CN", "future-setting" to "keep"))
         val store = NativePreferenceStore(storage)
         store.setLyrics(NativeLyricPreferences(timingOffsetMs = 850, romanization = "hide"))
-        store.setAppearance(NativeAppearancePreferences().withPalette("ocean").copy(fontScale = 120))
-        assertEquals("ocean", NativePreferenceStore(storage).state.value.appearance.palette)
+        store.setAppearance(NativeAppearancePreferences().copy(keyColor = "#4C9FE8", fontScale = 120))
+        assertEquals("#4C9FE8", NativePreferenceStore(storage).state.value.appearance.keyColor)
         store.setAppearance(NativeAppearancePreferences())
         val restart = NativePreferenceStore(storage).state.value
         assertEquals(NativeAppearancePreferences(), restart.appearance)

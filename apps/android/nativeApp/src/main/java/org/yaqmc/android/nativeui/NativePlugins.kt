@@ -305,7 +305,8 @@ internal class NativePlugins(private val application: Application, internal val 
     internal fun displayPreferences(value: NativePreferences, dark: Boolean) {
         presentation.put("colorMode", if (dark) "dark" else "light").put("lyrics", JSONObject(value.lyrics.json()))
             .put("language", application.withNativeLanguage(value).resources.configuration.locales[0].toLanguageTag())
-        val colors = nativeColorScheme(value.appearance, dark)
+        val dynamic = if (value.appearance.keyColor.isBlank()) nativeDynamicKeyColor(application, dark) else null
+        val colors = nativeColorScheme(value.appearance, dark, dynamic)
         fun color(color: androidx.compose.ui.graphics.Color) = "#%02x%02x%02x".format((color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
         presentation.put("theme", JSONObject().put("primary", color(colors.primary)).put("secondary", color(colors.secondary)))
         runtime?.presentation(presentation)

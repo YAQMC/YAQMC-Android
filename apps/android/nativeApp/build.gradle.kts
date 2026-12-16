@@ -191,6 +191,7 @@ dependencies {
   implementation("androidx.media3:media3-session:1.10.1")
   implementation("androidx.media3:media3-exoplayer:1.10.1")
   implementation("androidx.media3:media3-exoplayer-hls:1.10.1")
+  implementation("com.materialkolor:material-color-utilities:4.0.5")
   implementation("io.coil-kt.coil3:coil-compose:3.3.0")
   implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
   implementation("com.squareup.okhttp3:okhttp:4.12.0")

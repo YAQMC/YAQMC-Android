@@ -109,8 +109,9 @@ class NativePersonalizationUiTest {
         compose.onNodeWithTag("lyric-line-10").assertIsSelected()
     }
 
-    @Test fun cancellingColorPreviewKeepsPreferencesAndConfirmationPersistsOnlyAppearance() {
+    @Test fun choosingMonetKeyColorAndStylePersistsOnlyAppearance() {
         val store = NativePreferenceStore(InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("native-ui", 0))
+        store.setAppearance(NativeAppearancePreferences())
         store.setLyrics(NativeLyricPreferences(timingOffsetMs = 350))
         val localized = compose.activity.withNativeLanguage(NativePreferences(language = "en-US"))
         compose.setContent {
@@ -120,20 +121,16 @@ class NativePersonalizationUiTest {
             MaterialTheme { NativeAppearanceSettings(state.appearance, false, store::setAppearance, { store.setAppearance(NativeAppearancePreferences()) }, {}, state.theme, store::setTheme) }
             }
         }
-        compose.onNodeWithTag("appearance-settings").performScrollToNode(hasText("Ocean"))
-        compose.onNodeWithText("Ocean").performClick()
-        compose.onNodeWithTag("appearance-settings").performScrollToNode(hasText("Primary color · #4C9FE8"))
-        compose.onNodeWithText("Primary color · #4C9FE8").performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement("#123456")
-        compose.onNodeWithText("Cancel").performClick()
-        compose.runOnIdle { assertEquals("#4C9FE8", store.state.value.appearance.primary) }
-        compose.onNodeWithText("Primary color · #4C9FE8").performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement("#123456")
-        compose.onNodeWithText("Confirm").performClick()
+        compose.onNodeWithTag("appearance-settings").performScrollToNode(hasTestTag("key-color-2196F3"))
+        compose.onNodeWithTag("key-color-2196F3").performClick()
+        compose.runOnIdle { assertEquals("#2196F3", store.state.value.appearance.keyColor) }
+        compose.onNodeWithTag("appearance-settings").performScrollToNode(hasTestTag("appearance-color-style"))
+        compose.onNodeWithTag("appearance-color-style").performClick()
+        compose.onNodeWithTag("color-style-Vibrant").performClick()
         compose.runOnIdle {
             val restarted = NativePreferenceStore(InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("native-ui", 0)).state.value
-            assertEquals("#123456", restarted.appearance.primary)
-            assertEquals("custom", restarted.appearance.palette)
+            assertEquals("#2196F3", restarted.appearance.keyColor)
+            assertEquals("Vibrant", restarted.appearance.colorStyle)
             assertEquals(350L, restarted.lyrics.timingOffsetMs)
         }
     }
