@@ -2,10 +2,10 @@ import groovy.json.JsonSlurper
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
   id("com.android.application")
-  id("org.jetbrains.kotlin.android")
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -62,7 +62,9 @@ val nativeDirectory =
 android {
   // Keep source and JNI names stable; applicationId is the installed app identity.
   namespace = "org.yaqmc.android"
-  compileSdk = 36
+  // Compose 1.13 requires compiling against Android API 37.1.
+  compileSdk = 37
+  compileSdkMinor = 1
   ndkVersion = "28.2.13676358"
   defaultConfig {
     applicationId = "top.ltzu.yaqmc"
@@ -110,13 +112,12 @@ android {
     }
   }
   sourceSets["main"].apply {
-    jniLibs.srcDir(nativeDirectory)
+    jniLibs.directories.add(nativeDirectory.absolutePath)
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
   }
-  kotlinOptions { jvmTarget = "21" }
   buildFeatures { compose = true; buildConfig = true }
   // Both in-app languages must be available offline, including in a future bundle build.
   bundle { language { enableSplit = false } }
@@ -143,7 +144,8 @@ val buildRustCore = tasks.register<Exec>("buildRustCore") {
     environment("PATH", "$it/bin${File.pathSeparator}${System.getenv("PATH")}")
   }
   rustupHome?.let { environment("RUSTUP_HOME", it) }
-  val sdk = android.sdkDirectory.absolutePath
+  val sdk = (localSetting("sdk.dir", "ANDROID_HOME") ?: localSetting("sdk.dir", "ANDROID_SDK_ROOT"))
+    ?.let(::file)?.absolutePath ?: error("Android SDK location is not configured")
   environment("ANDROID_HOME", sdk)
   environment("ANDROID_NDK_HOME", "$sdk/ndk/${android.ndkVersion}")
   inputs.files(repositoryRoot.resolve("Cargo.toml"), repositoryRoot.resolve("Cargo.lock"))
@@ -180,7 +182,7 @@ dependencies {
   implementation("androidx.appcompat:appcompat:1.7.1")
   implementation("androidx.exifinterface:exifinterface:1.4.1")
   implementation("androidx.activity:activity-compose:1.11.0")
-  implementation(platform("androidx.compose:compose-bom:2025.10.01"))
+  implementation(platform("androidx.compose:compose-bom:2026.12.00"))
   implementation("androidx.compose.ui:ui")
   implementation("androidx.compose.material3:material3")
   implementation("androidx.compose.material:material-icons-core")
@@ -197,8 +199,12 @@ dependencies {
   testImplementation(kotlin("test-junit"))
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.json:json:20250517")
-  androidTestImplementation(platform("androidx.compose:compose-bom:2025.10.01"))
+  androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
   androidTestImplementation("androidx.compose.ui:ui-test-junit4")
   androidTestImplementation("androidx.test:runner:1.7.0")
   debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+kotlin {
+  compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
 }

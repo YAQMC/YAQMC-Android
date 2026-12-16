@@ -17,6 +17,8 @@ export function androidSdkCandidates(environment = process.env, platform = proce
     candidates.push(path.join(environment.HOME, 'Library', 'Android', 'sdk'));
   } else if (environment.HOME) {
     candidates.push(path.join(environment.HOME, 'Android', 'Sdk'));
+    const dataHome = environment.XDG_DATA_HOME || path.join(environment.HOME, '.local', 'share');
+    candidates.push(path.join(dataHome, 'Android', 'Sdk'));
   }
   return [...new Set(candidates.filter(Boolean).map((candidate) => path.resolve(candidate)))];
 }
@@ -26,7 +28,7 @@ export function resolveAndroidToolchain(environment = process.env, platform = pr
     existsSync(candidate),
   );
   if (!sdk) {
-    throw new Error('Android SDK not found; set ANDROID_SDK_ROOT to the SDK 36 installation');
+    throw new Error('Android SDK not found; set ANDROID_SDK_ROOT to the Android SDK installation');
   }
   const explicitNdk = environment.ANDROID_NDK_HOME ?? environment.ANDROID_NDK_ROOT;
   const ndk = explicitNdk ? path.resolve(explicitNdk) : path.join(sdk, 'ndk', ANDROID_NDK_VERSION);
@@ -40,27 +42,28 @@ function javaExecutableFromHome(home, platform) {
   return path.join(home, 'bin', platform === 'win32' ? 'java.exe' : 'java');
 }
 
+function localJdk21Homes(environment, platform) {
+  const profile = platform === 'win32' ? environment.USERPROFILE : environment.HOME;
+  if (!profile) return [];
+  const jdks = path.join(profile, '.jdks');
+  if (!existsSync(jdks)) return [];
+  return readdirSync(jdks)
+    .filter((name) => name.startsWith('jdk-21'))
+    .map((name) => path.join(jdks, name));
+}
+
 export function androidJavaCandidates(environment = process.env, platform = process.platform) {
   const homes = [environment.YAQMC_JAVA_HOME];
   if (platform === 'win32') {
     if (environment.LOCALAPPDATA) {
       homes.push(path.join(environment.LOCALAPPDATA, 'Programs', 'Android Studio', 'jbr'));
     }
-    if (environment.USERPROFILE) {
-      const jdks = path.join(environment.USERPROFILE, '.jdks');
-      if (existsSync(jdks)) {
-        homes.push(
-          ...readdirSync(jdks, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory() && entry.name.startsWith('jdk-21'))
-            .map((entry) => path.join(jdks, entry.name)),
-        );
-      }
-    }
   } else if (platform === 'darwin') {
     homes.push('/Applications/Android Studio.app/Contents/jbr/Contents/Home');
   } else {
     homes.push('/opt/android-studio/jbr');
   }
+  homes.push(...localJdk21Homes(environment, platform));
   homes.push(environment.JAVA_HOME);
   return [
     ...new Set(
