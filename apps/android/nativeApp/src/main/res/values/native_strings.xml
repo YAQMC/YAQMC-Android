@@ -140,6 +140,16 @@
     <string name="native_song_count">Songs: %1$d</string>
     <string name="native_guess">Guess you like</string>
     <string name="native_new_song_recommend">New song recommendations</string>
+    <string name="native_card_for_you_title">For You</string>
+    <string name="native_card_for_you_subtitle">Guess you like · immersive</string>
+    <string name="native_card_daily_title">Daily 3O</string>
+    <string name="native_card_daily_subtitle">30 songs daily</string>
+    <string name="native_card_new_songs_title">New Songs</string>
+    <string name="native_card_new_songs_subtitle">New song picks</string>
+    <string name="native_card_star_mix_title">Star Mix</string>
+    <string name="native_card_star_mix_subtitle">Artist mix</string>
+    <string name="native_card_top_fav_title">Top Fav</string>
+    <string name="native_card_top_fav_subtitle">Million favorites</string>
     <string name="native_radar_based_on">Music radar · Based on %1$s</string>
     <string name="native_featured">Featured</string>
     <string name="native_new_mvs">New music videos</string>

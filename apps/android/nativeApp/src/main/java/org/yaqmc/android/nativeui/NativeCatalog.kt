@@ -50,7 +50,7 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
     val rememberedTab by model.discoverTab.collectAsStateWithLifecycle()
     val preparingPlayback by model.preparingPage.collectAsStateWithLifecycle()
     val failedPlayback by model.failedPagePlayback.collectAsStateWithLifecycle()
-    val catalogActionsEnabled = !state.awaitingAccount
+    val catalogActionsEnabled = state.loaded
     val accountPage = route.kind in setOf("favorites", "recent", "account-playlists", "account-playlist")
     val page = if (accountPage && !account.authenticated) CatalogPage(titleFor(route.kind)) else state.page
     val activeTab = when (route.kind) {

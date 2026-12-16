@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import org.json.JSONObject
 import org.yaqmc.android.OAuthActivity
 import org.yaqmc.android.YaqmcApplication
+import org.yaqmc.android.core.CoreManager
 import org.yaqmc.android.core.DeepLinkInbox
 import org.yaqmc.android.core.DeepLinkManager
 import org.yaqmc.android.core.MobileLoginOwner
@@ -82,8 +83,20 @@ class NativeActivity : ComponentActivity() {
         PlaybackService.ensureStarted(this)
         model.observe()
     }
-    override fun onResume() { super.onResume(); if (!startupFailed) MobileLoginOwner.lifecycle("foreground") }
-    override fun onPause() { if (!startupFailed) MobileLoginOwner.lifecycle("background"); super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        if (!startupFailed) {
+            MobileLoginOwner.lifecycle("foreground")
+            CoreManager.setLifecycle("foreground")
+        }
+    }
+    override fun onPause() {
+        if (!startupFailed) {
+            CoreManager.setLifecycle("background")
+            MobileLoginOwner.lifecycle("background")
+        }
+        super.onPause()
+    }
     override fun onStop() { if (!startupFailed) model.stopObserving(); super.onStop() }
     override fun onDestroy() { shareJob?.cancel(); links?.close(); super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (!startupFailed) deepLinks.accept(intent) }

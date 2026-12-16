@@ -5,23 +5,8 @@ import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import org.yaqmc.android.R
 
-internal data class CachedHome(val page: CatalogPage, val stale: Boolean)
-internal data class HomeCacheRead(
-    val snapshot: CachedHome?,
-    val awaitingAccount: Boolean,
-    val refreshRequired: Boolean,
-)
-
 /** Projects Core catalog responses without a separate data cache. */
 internal class NativeCatalogRepository(private val request: suspend (String, JSONObject) -> JSONObject) {
-    suspend fun cachedHome(target: NativeRoute, waitForAccount: Boolean = false): HomeCacheRead {
-        val value = request("provider_home_cached", target.providerParams().put("waitForAccount", waitForAccount))
-        val cached = value.optJSONObject("snapshot")?.let { snapshot ->
-            snapshot.optJSONObject("feed")?.let { CachedHome(homePage(target, it).scopedTo(target), snapshot.optBoolean("stale")) }
-        }
-        return HomeCacheRead(cached, value.optBoolean("awaitingAccount"), value.optBoolean("refreshRequired"))
-    }
-
     suspend fun playbackTracks(target: NativeRoute, authRevision: Long? = null): List<Track> {
         val tracks = linkedMapOf<String, Track>()
         val cursors = mutableSetOf<String>()
@@ -45,7 +30,7 @@ internal class NativeCatalogRepository(private val request: suspend (String, JSO
     suspend fun load(target: NativeRoute, refresh: Boolean, number: Int, cursor: String?): CatalogPage {
         fun provider() = target.providerParams()
         val page = when (target.kind) {
-            "home" -> homePage(target, request("provider_home", provider().put("refresh", refresh).put("requireFresh", true)))
+            "home" -> homePage(target, request("provider_home", provider().put("refresh", refresh)))
             "discover" -> NativeModels.discover(request("provider_discover", provider().put("refresh", refresh)))
             "search" -> if (target.query.isBlank()) {
                 homePage(target, request("provider_home", provider().put("refresh", refresh)))

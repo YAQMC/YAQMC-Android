@@ -21,6 +21,8 @@ object CoreManager {
     private val lifecycleLock = Any()
     @Volatile private var handle = 0L
     private lateinit var credentials: CredentialStore
+    @Volatile private var _audioBackend: org.yaqmc.android.media.ExoAudioBackend? = null
+    val audioBackend: org.yaqmc.android.media.ExoAudioBackend? get() = _audioBackend
 
     fun initialize(context: Context, buildJson: String, callback: Callback? = null) {
         callback?.let(::addCallback)
@@ -29,6 +31,7 @@ object CoreManager {
             if (initialized.get()) return
             System.loadLibrary("yaqmc_core")
             credentials = CredentialStore(context.applicationContext)
+            _audioBackend = org.yaqmc.android.media.ExoAudioBackend(context.applicationContext)
             val nativeHandle = nativeInitialize(
                 context.applicationContext,
                 context.filesDir.absolutePath,
@@ -80,6 +83,39 @@ object CoreManager {
         oneShotResponses.remove(id)
     }
 
+    fun setLifecycle(state: String) {
+        val activeHandle = handle
+        if (initialized.get() && activeHandle != 0L) {
+            nativeSetLifecycle(activeHandle, state)
+        }
+    }
+
+    fun reportAudioState(
+        streamId: Long,
+        positionMs: Long,
+        durationMs: Long,
+        isPlaying: Boolean,
+        isBuffering: Boolean,
+        isEnded: Boolean,
+        errorKind: String?,
+        error: String?,
+    ) {
+        val activeHandle = handle
+        if (initialized.get() && activeHandle != 0L) {
+            nativeReportAudioState(
+                activeHandle,
+                streamId,
+                positionMs,
+                durationMs,
+                isPlaying,
+                isBuffering,
+                isEnded,
+                errorKind,
+                error,
+            )
+        }
+    }
+
     fun shutdown() {
         synchronized(lifecycleLock) {
             val activeHandle = handle
@@ -87,6 +123,8 @@ object CoreManager {
             if (initialized.compareAndSet(true, false) && activeHandle != 0L) {
                 nativeShutdown(activeHandle)
             }
+            _audioBackend?.release()
+            _audioBackend = null
             oneShotResponses.clear()
         }
     }
@@ -120,6 +158,37 @@ object CoreManager {
                 credentials.remove(account)
                 true
             }.getOrDefault(false)
+
+        fun audioLoad(streamId: Long, localPath: String?, format: String): Boolean =
+            _audioBackend?.load(streamId, localPath, format) ?: false
+
+        fun audioLoadProtectedHls(
+            streamId: Long,
+            manifestUrl: String,
+            licenseUrl: String,
+            durationMs: Long,
+        ): Boolean =
+            _audioBackend?.loadProtectedHls(streamId, manifestUrl, licenseUrl, durationMs) ?: false
+
+        fun audioPlay() {
+            _audioBackend?.play()
+        }
+
+        fun audioPause() {
+            _audioBackend?.pause()
+        }
+
+        fun audioStop() {
+            _audioBackend?.stop()
+        }
+
+        fun audioSeek(positionMs: Long) {
+            _audioBackend?.seek(positionMs)
+        }
+
+        fun audioSetVolume(volume: Float) {
+            _audioBackend?.setVolume(volume)
+        }
     }
 
     @JvmStatic
@@ -139,6 +208,43 @@ object CoreManager {
         method: String,
         paramsJson: String,
     )
+
+    @JvmStatic
+    private external fun nativeSetLifecycle(handle: Long, state: String)
+
+    @JvmStatic
+    private external fun nativeReportAudioState(
+        handle: Long,
+        streamId: Long,
+        positionMs: Long,
+        durationMs: Long,
+        isPlaying: Boolean,
+        isBuffering: Boolean,
+        isEnded: Boolean,
+        errorKind: String?,
+        error: String?,
+    )
+
+    @JvmStatic
+    private external fun nativeStreamOpen(streamId: Long, position: Long): Long
+
+    @JvmStatic
+    private external fun nativeStreamRead(
+        streamId: Long,
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+    ): Int
+
+    @JvmStatic
+    private external fun nativeStreamClose(streamId: Long)
+
+    fun streamOpen(streamId: Long, position: Long): Long = nativeStreamOpen(streamId, position)
+
+    fun streamRead(streamId: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+        nativeStreamRead(streamId, buffer, offset, length)
+
+    fun streamClose(streamId: Long) = nativeStreamClose(streamId)
 
     @JvmStatic
     private external fun nativeShutdown(handle: Long)

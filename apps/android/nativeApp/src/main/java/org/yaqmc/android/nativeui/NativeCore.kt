@@ -37,7 +37,7 @@ internal interface NativeCoreApi {
 internal class NativeCore(private val context: Context) : NativeCoreApi {
     override suspend fun invoke(method: String, params: JSONObject, host: Boolean): Any? = withCoreDeadline(
         when {
-            method == "provider_home_cached" && params.optBoolean("waitForAccount") -> 120_000
+            method == "provider_home" -> 120_000
             method in setOf("plugin_install", "plugin_install_unpacked", "plugin_store_search", "plugin_store_releases") -> 120_000
             else -> 30_000
         },

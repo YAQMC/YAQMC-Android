@@ -83,16 +83,33 @@ internal object NativeModels {
 
     fun home(value: JSONObject): CatalogPage {
         val sections = mutableListOf<FeedSection>()
-        val personal = listOf("guessSonglist", "dailySonglist", "newSongSonglist").mapNotNull { key ->
+        val authored = listOf(
+            Triple("guessSonglist", R.string.native_card_for_you_title, R.string.native_card_for_you_subtitle),
+            Triple("dailySonglist", R.string.native_card_daily_title, R.string.native_card_daily_subtitle),
+            Triple("newSongSonglist", R.string.native_card_new_songs_title, R.string.native_card_new_songs_subtitle),
+        ).mapNotNull { (key, title, subtitle) ->
             value.optJSONObject(key)?.let {
-                CatalogItem("playlist", it,
-                    subtitleText = if (key == "guessSonglist") NativeText(R.string.native_play_immediately) else NativeText(R.string.native_song_count, it.optJSONArray("tracks")?.length() ?: 0),
-                    titleText = when (key) { "guessSonglist" -> NativeText(R.string.native_guess); "newSongSonglist" -> NativeText(R.string.native_new_song_recommend); else -> null },
+                CatalogItem("playlist", it, titleText = NativeText(title), subtitleText = NativeText(subtitle),
                     continuation = if (key == "guessSonglist") "guess" else null)
             }
         }
-        sections += FeedSection(NativeText(R.string.native_for_you), personal, layoutKey = "for-you")
-        sections += FeedSection(value.text("radarBasedOnSong").takeIf(String::isNotBlank)?.let { NativeText(R.string.native_radar_based_on, it) } ?: NativeText(R.string.native_radar), tracks = tracks(value.optJSONArray("radarSongs")), continuation = "radar", layoutKey = "radar")
+        val shortcuts = value.optJSONArray("homeShortcuts").objects().map { playlist ->
+            val title = playlist.text("title")
+            when {
+                title.startsWith("百万收藏") -> CatalogItem("playlist", playlist,
+                    titleText = NativeText(R.string.native_card_top_fav_title),
+                    subtitleText = NativeText(R.string.native_card_top_fav_subtitle))
+                title.startsWith("歌手漫游") -> CatalogItem("playlist", playlist,
+                    titleText = NativeText(R.string.native_card_star_mix_title),
+                    subtitleText = NativeText(R.string.native_card_star_mix_subtitle))
+                else -> CatalogItem("playlist", playlist)
+            }
+        }
+        sections += FeedSection(NativeText(R.string.native_for_you), authored + shortcuts, layoutKey = "for-you")
+        val radarHeading = value.text("radarTitle").takeIf { it.isNotBlank() }?.let { NativeText(it) }
+            ?: value.text("radarBasedOnSong").takeIf { it.isNotBlank() }?.let { NativeText(R.string.native_radar_based_on, it) }
+            ?: NativeText(R.string.native_radar)
+        sections += FeedSection(radarHeading, tracks = tracks(value.optJSONArray("radarSongs")), continuation = "radar", layoutKey = "radar")
         sections += FeedSection(NativeText(R.string.native_recommended_playlists), cards(value.optJSONArray("recommendedSonglists"), "playlist"), layoutKey = "recommended-playlists")
         sections += FeedSection(NativeText(R.string.native_made_for_you), cards(value.optJSONArray("madeForYou"), "playlist"))
         sections += FeedSection(NativeText(R.string.native_new_albums), cards(value.optJSONArray("newReleases"), "album"))

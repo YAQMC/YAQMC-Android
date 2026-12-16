@@ -112,7 +112,6 @@ android {
   sourceSets["main"].apply {
     jniLibs.srcDir(nativeDirectory)
   }
-  sourceSets["test"].resources.srcDir("../../../crates/yaqmc-protocol/fixtures")
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
@@ -189,6 +188,8 @@ dependencies {
   implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
   implementation("androidx.media3:media3-common:1.10.1")
   implementation("androidx.media3:media3-session:1.10.1")
+  implementation("androidx.media3:media3-exoplayer:1.10.1")
+  implementation("androidx.media3:media3-exoplayer-hls:1.10.1")
   implementation("io.coil-kt.coil3:coil-compose:3.3.0")
   implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
   implementation("com.squareup.okhttp3:okhttp:4.12.0")

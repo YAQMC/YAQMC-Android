@@ -216,188 +216,147 @@ class NativeCatalogStateTest {
         }
     }
 
-    @Test fun staleHomeIsAvailableWhileTheNetworkUpdateIsPending() = runBlocking {
+    @Test fun homeShowsLoadingUntilProviderReturnsTheFeed() = runBlocking {
         val releaseUpdate = CompletableDeferred<Unit>()
         val fake = FakeCore { method, _ -> when (method) {
-            "provider_home_cached" -> JSONObject("""{"snapshot":{"stale":true,"feed":{"madeForYou":[{"id":"cached"}]}}}""")
-            "provider_home" -> {
-                releaseUpdate.await()
-                JSONObject("""{"madeForYou":[{"id":"updated"}]}""")
-            }
+            "provider_home" -> { releaseUpdate.await(); JSONObject("""{"madeForYou":[{"id":"updated"}]}""") }
             else -> JSONObject()
         } }
         withModel(fake, waitForHome = false) { model ->
-            await { fake.calls.any { it.first == "provider_home" } && model.page.value.loaded }
-            assertEquals("cached", model.page.value.page.sections.single().cards.single().id)
-            assertFalse(model.page.value.loading)
-            assertNull(model.page.value.error)
-            val cached = fake.calls.single { it.first == "provider_home_cached" }.second
-            assertEquals("qqmusic", cached.getString("providerId"))
-            assertEquals("default", cached.getString("profileId"))
-            val update = fake.calls.single { it.first == "provider_home" }.second
-            assertTrue(update.getBoolean("requireFresh"))
-            assertFalse(update.getBoolean("refresh"))
+            await { fake.calls.any { it.first == "provider_home" } }
+            assertTrue(model.page.value.loading)
+            assertFalse(model.page.value.loaded)
+            val home = fake.calls.single { it.first == "provider_home" }.second
+            assertEquals("qqmusic", home.getString("providerId"))
+            assertEquals("default", home.getString("profileId"))
+            assertFalse(home.getBoolean("refresh"))
             releaseUpdate.complete(Unit)
-            await { model.page.value.page.sections.single().cards.single().id == "updated" }
+            await { model.page.value.loaded }
+            assertEquals("updated", model.page.value.page.sections.single().cards.single().id)
+            assertNull(model.page.value.error)
         }
     }
 
-    @Test fun freshHomeCacheSkipsTheUpdateButManualRefreshRetainsItsFailure() = runBlocking {
+    @Test fun manualHomeRefreshFailureKeepsLoadedContent() = runBlocking {
+        var fail = false
         val fake = FakeCore { method, _ -> when (method) {
-            "provider_home_cached" -> JSONObject("""{"snapshot":{"stale":false,"feed":{"madeForYou":[{"id":"cached"}]}}}""")
-            "provider_home" -> throw CoreFailure("core.command_error", "", retryable = true)
+            "provider_home" -> if (fail) throw CoreFailure("core.command_error", "", retryable = true)
+                else JSONObject("""{"madeForYou":[{"id":"cached"}]}""")
             else -> JSONObject()
         } }
         withModel(fake) { model ->
-            assertFalse(fake.calls.any { it.first == "provider_home" })
+            fail = true
             main { model.load(refresh = true) }
             await { model.page.value.error != null }
-            val refresh = fake.calls.single { it.first == "provider_home" }.second
+            val refresh = fake.calls.last { it.first == "provider_home" }.second
             assertTrue(refresh.getBoolean("refresh"))
-            assertTrue(refresh.getBoolean("requireFresh"))
             assertEquals("cached", model.page.value.page.sections.single().cards.single().id)
         }
     }
 
-    @Test fun storedAccountPreviewWaitsBeforeStartingOnePersonalUpdate() = runBlocking {
+    @Test fun restoredAccountHomeLoadsOnceWithoutAPreviewRequest() = runBlocking {
         val finishRestore = CompletableDeferred<Unit>()
-        val finishUpdate = CompletableDeferred<Unit>()
-        val fake = FakeCore { method, params -> when (method) {
-            "provider_home_cached" -> {
-                if (params.optBoolean("waitForAccount")) finishRestore.await()
-                homeCache("private-cache", awaiting = !finishRestore.isCompleted, refreshRequired = finishRestore.isCompleted)
-            }
-            "provider_account_snapshot" -> if (finishRestore.isCompleted) authenticated(2) else JSONObject("""{"state":"restoring-session","revision":1}""")
-            "provider_home" -> { check(finishRestore.isCompleted); finishUpdate.await(); homeFeed("personal-update") }
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_account_snapshot" -> if (finishRestore.isCompleted) authenticated(2)
+                else JSONObject("""{"state":"restoring-session","revision":1}""")
+            "provider_home" -> { finishRestore.await(); homeFeed("personal-update") }
             else -> JSONObject()
         } }
         withModel(fake, waitForHome = false) { model ->
             main { model.observe() }
-            await { model.page.value.awaitingAccount && model.page.value.loaded && model.account.value.state == "restoring-session" }
-            assertEquals("private-cache", model.page.value.page.sections.single().cards.single().id)
-            assertFalse(fake.calls.any { it.first == "provider_home" })
+            await { fake.calls.any { it.first == "provider_home" } && model.account.value.state == "restoring-session" }
             finishRestore.complete(Unit)
-            await { fake.calls.any { it.first == "provider_home" } }
+            await { model.page.value.loaded }
             main { model.onCoreEvent(1, "account://changed", "{}") }
             await { model.account.value.authenticated }
             assertEquals(1, fake.calls.count { it.first == "provider_home" })
-            finishUpdate.complete(Unit)
-            await { model.page.value.page.sections.single().cards.single().id == "personal-update" }
-            assertFalse(model.page.value.awaitingAccount)
+            assertEquals("personal-update", model.page.value.page.sections.single().cards.single().id)
         }
     }
 
-    @Test fun cancellingHomeAndBlankSearchDoesNotStartGuestRequestsWhileRestoring() = runBlocking {
+    @Test fun switchingRootCancelsThePendingHomeRequest() = runBlocking {
         val finishRestore = CompletableDeferred<Unit>()
-        val fake = FakeCore { method, params -> when (method) {
-            "provider_home_cached" -> {
-                if (params.optBoolean("waitForAccount")) finishRestore.await()
-                homeCache(null, awaiting = !finishRestore.isCompleted, refreshRequired = finishRestore.isCompleted)
+        val homeCancelled = CompletableDeferred<Unit>()
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_home" -> {
+                if (!finishRestore.isCompleted) {
+                    try { finishRestore.await() } catch (cancelled: CancellationException) {
+                        homeCancelled.complete(Unit)
+                        throw cancelled
+                    }
+                }
+                homeFeed("restored")
             }
-            "provider_home" -> { check(finishRestore.isCompleted); homeFeed("restored") }
+            "provider_search" -> JSONObject("""{"items":[{"id":"song","title":"Song"}],"hasMore":false}""")
             else -> JSONObject()
         } }
         withModel(fake, waitForHome = false) { model ->
-            await { model.page.value.awaitingAccount }
+            await { model.page.value.loading }
             main { model.selectRoot("search") }
-            await { fake.calls.count { it.first == "provider_home_cached" && it.second.optBoolean("waitForAccount") } == 2 }
-            assertFalse(fake.calls.any { it.first == "provider_home" })
+            withTimeout(5000) { homeCancelled.await() }
             main { model.search("fixture") }
             await { model.page.value.loaded }
+            assertEquals("song", model.page.value.page.tracks.single().id)
+            main { model.selectRoot("home") }
             finishRestore.complete(Unit)
-            main { assertFalse(fake.calls.any { it.first == "provider_home" }); model.selectRoot("home") }
             await { model.page.value.page.sections.firstOrNull()?.cards?.firstOrNull()?.id == "restored" }
+        }
+    }
+
+    @Test fun returningToHomeUsesCachedPageWithoutAnotherRequest() = runBlocking {
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_home" -> homeFeed("first")
+            "provider_search" -> JSONObject("""{"items":[],"hasMore":false}""")
+            else -> JSONObject()
+        } }
+        withModel(fake) { model ->
+            main { model.navigate(NativeRoute("search", query = "fixture")) }
+            await { model.page.value.loaded }
+            main { model.selectRoot("home") }
+            await { model.page.value.page.sections.firstOrNull()?.cards?.firstOrNull()?.id == "first" }
             assertEquals(1, fake.calls.count { it.first == "provider_home" })
         }
     }
 
-    @Test fun returningToHomeJoinsThePersonalUpdateEvenWithAFreshSnapshot() = runBlocking {
-        val finishUpdate = CompletableDeferred<Unit>()
-        val rebuilds = java.util.concurrent.atomic.AtomicBoolean(false)
-        val fake = FakeCore { method, _ -> when (method) {
-            "provider_home_cached" -> homeCache(
-                if (finishUpdate.isCompleted) "updated" else "old",
-                refreshRequired = !finishUpdate.isCompleted,
-            )
-            "provider_home" -> {
-                rebuilds.compareAndSet(false, true)
-                finishUpdate.await()
-                homeFeed("updated")
-            }
-            else -> JSONObject()
-        } }
-        withModel(fake, waitForHome = false) { model ->
-            await { rebuilds.get() && model.page.value.loaded }
-            main { model.selectRoot("library"); model.selectRoot("home") }
-            await { fake.calls.count { it.first == "provider_home" } == 2 }
-            assertEquals("old", model.page.value.page.sections.single().cards.single().id)
-            finishUpdate.complete(Unit)
-            await { model.page.value.page.sections.single().cards.single().id == "updated" }
-        }
-    }
-
-    @Test fun temporaryRestoreFailureDropsPrivatePreviewAndManualRefreshRetriesAccount() = runBlocking {
-        val finishRestore = CompletableDeferred<Unit>()
+    @Test fun manualHomeRefreshRecoversAfterTemporaryRestoreFailure() = runBlocking {
         val recovered = java.util.concurrent.atomic.AtomicBoolean(false)
-        val fake = FakeCore { method, params -> when (method) {
-            "provider_home_cached" -> {
-                if (params.optBoolean("waitForAccount")) finishRestore.await()
-                when {
-                    recovered.get() -> homeCache("verified", refreshRequired = true)
-                    finishRestore.isCompleted -> homeCache("public-cache")
-                    else -> homeCache("private-preview", awaiting = true)
-                }
-            }
-            "provider_account_snapshot" -> if (recovered.get()) authenticated(3) else JSONObject("""{"state":"network-error","revision":2}""")
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_account_snapshot" -> if (recovered.get()) authenticated(3)
+                else JSONObject("""{"state":"network-error","revision":2}""")
             "provider_account_refresh" -> JSONObject().also { recovered.set(true) }
-            "provider_home" -> { check(recovered.get()); homeFeed("verified") }
+            "provider_home" -> if (recovered.get()) homeFeed("verified") else throw CoreFailure("core.protocol", "")
             else -> JSONObject()
         } }
         withModel(fake, waitForHome = false) { model ->
-            await { model.page.value.awaitingAccount }
-            assertEquals("private-preview", model.page.value.page.sections.single().cards.single().id)
-            finishRestore.complete(Unit)
-            await { !model.page.value.awaitingAccount && model.page.value.loaded }
-            assertEquals("public-cache", model.page.value.page.sections.single().cards.single().id)
-            assertFalse(fake.calls.any { it.first == "provider_home" })
+            await { model.page.value.error != null }
             main { model.load(refresh = true) }
             await { model.account.value.authenticated && !model.page.value.loading && model.page.value.loaded }
-            assertEquals(listOf("provider_account_refresh", "provider_home"),
+            assertEquals(listOf("provider_home", "provider_account_refresh", "provider_home"),
                 fake.calls.map { it.first }.filter { it == "provider_account_refresh" || it == "provider_home" })
             assertEquals("verified", model.page.value.page.sections.single().cards.single().id)
         }
     }
 
-    @Test fun temporaryStartupFailureSchedulesRecoveryAndConfirmedExpiryAllowsGuestHome() = runBlocking {
-        val finishInitialRestore = CompletableDeferred<Unit>()
-        val explicitlyExpired = java.util.concurrent.atomic.AtomicBoolean(false)
-        val fake = FakeCore { method, params -> when (method) {
-            "provider_home_cached" -> {
-                if (params.optBoolean("waitForAccount")) finishInitialRestore.await()
-                homeCache(if (explicitlyExpired.get()) null else "public-cache", awaiting = !finishInitialRestore.isCompleted)
-            }
-            "provider_account_snapshot" -> when {
-                explicitlyExpired.get() -> JSONObject("""{"state":"reauthentication-required","revision":3}""")
-                finishInitialRestore.isCompleted -> JSONObject("""{"state":"network-error","revision":2}""")
-                else -> JSONObject("""{"state":"restoring-session","revision":1}""")
-            }
-            "provider_account_refresh" -> {
-                explicitlyExpired.set(true)
-                throw CoreFailure("core.command_error", "confirm expiry")
-            }
-            "provider_home" -> { check(explicitlyExpired.get()); homeFeed("guest-update") }
+    @Test fun confirmedExpiryAllowsGuestHome() = runBlocking {
+        val expired = java.util.concurrent.atomic.AtomicBoolean(false)
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_account_snapshot" -> if (expired.get())
+                JSONObject("""{"state":"reauthentication-required","revision":3}""")
+            else JSONObject("""{"state":"restoring-session","revision":1}""")
+            "provider_account_refresh" -> { expired.set(true); throw CoreFailure("core.command_error", "confirm expiry") }
+            "provider_home" -> if (expired.get()) homeFeed("guest-update") else throw CoreFailure("core.protocol", "")
             else -> JSONObject()
         } }
         withModel(fake, waitForHome = false) { model ->
             main { model.observe() }
-            await { model.page.value.awaitingAccount && model.account.value.state == "restoring-session" }
-            finishInitialRestore.complete(Unit)
-            main { model.onCoreEvent(1, "account://changed", "{}") }
+            await { model.page.value.error != null || model.account.value.state == "restoring-session" }
+            main {
+                model.load(refresh = true)
+            }
             withTimeout(8000) {
                 while (model.page.value.page.sections.firstOrNull()?.cards?.firstOrNull()?.id != "guest-update") delay(10)
             }
-            assertEquals("reauthentication-required", model.account.value.state)
-            assertEquals(1, fake.calls.count { it.first == "provider_home" })
+            assertEquals(2, fake.calls.count { it.first == "provider_home" })
             assertNull(model.message.value)
         }
     }
@@ -832,9 +791,6 @@ class NativeCatalogStateTest {
         finally { withContext(Dispatchers.Main) { model.viewModelScope.cancel(); model.closePicker(); model.stopObserving() } }
     }
     private fun homeFeed(id: String) = JSONObject("""{"madeForYou":[{"id":"$id"}]}""")
-    private fun homeCache(id: String?, awaiting: Boolean = false, refreshRequired: Boolean = false) = JSONObject()
-        .put("awaitingAccount", awaiting).put("refreshRequired", refreshRequired)
-        .put("snapshot", id?.let { JSONObject().put("stale", false).put("feed", homeFeed(it)) } ?: JSONObject.NULL)
     private suspend fun <T> main(block: suspend () -> T): T = withContext(Dispatchers.Main) { block() }
     private suspend fun await(condition: () -> Boolean) { withTimeout(5000) { while (!condition()) delay(10) } }
     private class FakeCore(val respond: suspend (String, JSONObject) -> JSONObject) : NativeCoreApi {

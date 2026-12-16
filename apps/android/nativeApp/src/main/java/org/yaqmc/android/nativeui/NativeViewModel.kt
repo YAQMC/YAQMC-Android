@@ -45,10 +45,15 @@ internal data class NativeRoute(val kind: String = "home", val id: String = "", 
 private val NativeRoute.usesQqHome: Boolean
     get() = providerId == "qqmusic" && (kind == "home" || (kind == "search" && query.isBlank()))
 private data class NativeRootState(val route: NativeRoute, val backStack: List<NativeRoute>)
-internal data class PageState(val page: CatalogPage = CatalogPage(titleFor("home")), val loading: Boolean = false, val error: NativeText? = null, val loadingMore: Boolean = false, val moreError: NativeText? = null, val loaded: Boolean = false, val awaitingAccount: Boolean = false)
+internal data class PageState(val page: CatalogPage = CatalogPage(titleFor("home")), val loading: Boolean = false, val error: NativeText? = null, val loadingMore: Boolean = false, val moreError: NativeText? = null, val loaded: Boolean = false)
 
 private val AccountUi.restoreNeedsRetry: Boolean
     get() = state == "secure-store-unavailable" || (state == "network-error" && attempt.isBlank())
+
+/** Account facts that can change personalized home content. Revision alone is a publish counter. */
+private fun AccountUi.homeContentKey(): String = listOf(
+    state, identity, nickname, avatar, entitlement?.toString().orEmpty(),
+).joinToString("\u0000")
 
 @UnstableApi
 internal class NativeViewModel(application: Application, val core: NativeCoreApi,
@@ -116,7 +121,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     val preferences = preferenceStore.state
     private val backStack = mutableListOf<NativeRoute>()
     private var pageJob: Job? = null
-    private var homeAccountJob: Job? = null
     private var pageNumber = 1
     private val pageCache = linkedMapOf<NativeRoute, Pair<CatalogPage, Int>>()
     private val catalog = NativeCatalogRepository { method, params -> core.objectResult(method, params) }
@@ -381,16 +385,15 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
 
     private fun refreshHomeForAccountChange(before: AccountUi) {
         if (route.value.kind != "home" && !route.value.usesQqHome) return
-        if (homeAccountJob?.isActive == true &&
-            (before.revision == 0L || before.state == "restoring-session" || before.restoreNeedsRetry)) return
         val after = account.value
-        if (_page.value.awaitingAccount && after.revision != 0L && after.state != "restoring-session") {
-            pageCache.remove(route.value)
-            load()
-            return
-        }
+        if (after.state in setOf("restoring-session", "starting-login", "waiting-for-scan", "waiting-for-confirmation")) return
         val resolvedRestoreFailure = before.restoreNeedsRetry && !after.restoreNeedsRetry && after.state != "restoring-session"
-        if (resolvedRestoreFailure || before.authenticated != after.authenticated || (after.authenticated && (before.revision != after.revision || before.identity != after.identity))) {
+        // provider_home itself waits for session restore, so the restored result does not
+        // need a second build when the account snapshot catches up.
+        if (before.state == "restoring-session" && !resolvedRestoreFailure) return
+        // Same reasoning for the default snapshot that precedes the first restore result.
+        if (pageJob?.isActive == true && (before.revision == 0L || before.restoreNeedsRetry)) return
+        if (resolvedRestoreFailure || before.homeContentKey() != after.homeContentKey()) {
             pageCache.remove(route.value)
             load(keepContent = !before.authenticated)
         }
@@ -419,8 +422,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
             else -> PageState(CatalogPage(titleFor(target.kind)), loading = true)
         }
         pageJob = viewModelScope.launch {
-            val currentJob = currentCoroutineContext()[Job]
-            var showingCachedHome = false
             try {
                 val accountPage = target.kind in setOf("favorites", "recent", "account-playlists", "account-playlist")
                 if (accountPage) {
@@ -436,25 +437,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
                 val revision = account.value.revision
                 val favoriteVersion = favoriteMutationSerial
                 val number = if (more) pageNumber + 1 else 1
-                var homeCache = if (target.usesQqHome && !more) {
-                    syncInBackground("provider_home_cached") { catalog.cachedHome(target) }
-                } else null
-                currentCoroutineContext().ensureActive()
-                if (_route.value != target) return@launch
-                val preview = homeCache?.awaitingAccount == true
-                if (preview || homeCache?.refreshRequired == true) homeAccountJob = currentJob
-                if (preview) {
-                    val snapshot = homeCache?.snapshot?.page?.takeIf { it.sections.isNotEmpty() }
-                    _page.value = PageState(snapshot ?: CatalogPage(titleFor(target.kind)), loading = refresh || snapshot == null,
-                        loaded = snapshot != null, awaitingAccount = true)
-                    homeCache = catalog.cachedHome(target, waitForAccount = true)
-                    currentCoroutineContext().ensureActive()
-                    if (_route.value != target) return@launch
-                    // Replace the unverified preview with the cache of the final account, if any.
-                    val ready = homeCache.snapshot?.page?.takeIf { it.sections.isNotEmpty() }
-                    _page.value = PageState(ready ?: CatalogPage(titleFor(target.kind)), loading = refresh || ready == null, loaded = ready != null)
-                    showingCachedHome = ready != null
-                }
                 if (refresh && target.usesQqHome) {
                     refreshAccount()
                     if (account.value.restoreNeedsRetry) {
@@ -467,17 +449,9 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
                         }
                         refreshAccount()
                         if (refreshError != null && account.value.restoreNeedsRetry) throw refreshError
-                        val ready = catalog.cachedHome(target, waitForAccount = true).snapshot?.page
-                        _page.value = PageState(ready ?: CatalogPage(titleFor(target.kind)), loading = true, loaded = ready != null)
                     }
                 }
-                val cachedHome = homeCache?.snapshot
-                val refreshRequired = homeCache?.refreshRequired == true
-                if (!refresh && (cachedHome?.stale == true || refreshRequired) && cachedHome?.page?.sections?.isNotEmpty() == true) {
-                    _page.value = PageState(cachedHome.page, loaded = true)
-                    showingCachedHome = true
-                }
-                val result = cachedHome?.takeUnless { refresh || it.stale || refreshRequired }?.page ?: try {
+                val result = try {
                     catalog.load(target, refresh, number, if (more) oldPage.cursor else null)
                 } catch (error: CoreFailure) {
                     if (target.kind != "home" || refresh || more || !error.retryable) throw error
@@ -515,14 +489,9 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
                 if (target.kind == "home") logBackgroundFailure("provider_home", error)
                 if (_route.value == target) _page.value = when {
                     more -> _page.value.copy(loadingMore = false, moreError = errorText(error, R.string.native_load_failed))
-                    _page.value.awaitingAccount && _page.value.loaded && (error as? CoreFailure)?.code == "timeout" ->
-                        _page.value.copy(loading = false)
-                    _page.value.awaitingAccount -> PageState(CatalogPage(titleFor(target.kind)), error = errorText(error, R.string.native_load_failed))
-                    !refresh && (target.kind == "home" || target.usesQqHome) && (keepContent || showingCachedHome) && _page.value.loaded -> _page.value.copy(loading = false)
+                    !refresh && (target.kind == "home" || target.usesQqHome) && keepContent && _page.value.loaded -> _page.value.copy(loading = false)
                     else -> _page.value.copy(loading = false, error = errorText(error, R.string.native_load_failed))
                 }
-            } finally {
-                if (homeAccountJob === currentJob) homeAccountJob = null
             }
         }
     }

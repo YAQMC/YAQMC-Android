@@ -140,6 +140,16 @@
     <string name="native_song_count">歌曲：%1$d 首</string>
     <string name="native_guess">猜你喜欢</string>
     <string name="native_new_song_recommend">新歌推荐</string>
+    <string name="native_card_for_you_title">For You</string>
+    <string name="native_card_for_you_subtitle">猜你喜欢-沉浸刷歌</string>
+    <string name="native_card_daily_title">Daily 3O</string>
+    <string name="native_card_daily_subtitle">每日30首</string>
+    <string name="native_card_new_songs_title">New Songs</string>
+    <string name="native_card_new_songs_subtitle">新歌推荐</string>
+    <string name="native_card_star_mix_title">Star Mix</string>
+    <string name="native_card_star_mix_subtitle">歌手漫游</string>
+    <string name="native_card_top_fav_title">Top Fav</string>
+    <string name="native_card_top_fav_subtitle">百万收藏</string>
     <string name="native_radar_based_on">音乐雷达 · 根据《%1$s》推荐</string>
     <string name="native_featured">精选</string>
     <string name="native_new_mvs">最新 MV</string>
