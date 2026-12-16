@@ -50,6 +50,10 @@ internal data class PageState(val page: CatalogPage = CatalogPage(titleFor("home
 private val AccountUi.restoreNeedsRetry: Boolean
     get() = state == "secure-store-unavailable" || (state == "network-error" && attempt.isBlank())
 
+/** Session restore is stuck in progress; a manual home refresh must ask Core to confirm the final account state. */
+private val AccountUi.restoreStalled: Boolean
+    get() = state == "restoring-session"
+
 /** Account facts that can change personalized home content. Revision alone is a publish counter. */
 private fun AccountUi.homeContentKey(): String = listOf(
     state, identity, nickname, avatar, entitlement?.toString().orEmpty(),
@@ -391,8 +395,10 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         // provider_home itself waits for session restore, so the restored result does not
         // need a second build when the account snapshot catches up.
         if (before.state == "restoring-session" && !resolvedRestoreFailure) return
-        // Same reasoning for the default snapshot that precedes the first restore result.
-        if (pageJob?.isActive == true && (before.revision == 0L || before.restoreNeedsRetry)) return
+        // Same reasoning for the default snapshot that precedes the first restore result,
+        // unless the account identity changed while that request was still in flight.
+        if (pageJob?.isActive == true && (before.revision == 0L || before.restoreNeedsRetry) &&
+            before.homeContentKey() == after.homeContentKey()) return
         if (resolvedRestoreFailure || before.homeContentKey() != after.homeContentKey()) {
             pageCache.remove(route.value)
             load(keepContent = !before.authenticated)
@@ -439,7 +445,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
                 val number = if (more) pageNumber + 1 else 1
                 if (refresh && target.usesQqHome) {
                     refreshAccount()
-                    if (account.value.restoreNeedsRetry) {
+                    if (account.value.restoreNeedsRetry || account.value.restoreStalled) {
                         lastAccountRefreshAt = android.os.SystemClock.elapsedRealtime()
                         val refreshError = try {
                             core.invoke("provider_account_refresh", provider(target.providerId, target.profileId))
