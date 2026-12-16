@@ -136,11 +136,21 @@ class NativeShellTest {
             compose.onNodeWithTag("appearance-settings").performScrollToNode(hasText(choose))
             compose.onNodeWithText(choose).performClick()
             val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-            compose.waitUntil(10000) {
-                val owner = automation.rootInActiveWindow?.packageName?.toString().orEmpty()
-                owner.isNotBlank() && owner != context().packageName && owner != "${context().packageName}.test"
+            fun foregroundOwner() = automation.rootInActiveWindow?.packageName?.toString().orEmpty()
+            fun isForeign(owner: String) = owner.isNotBlank() && owner != context().packageName && owner != "${context().packageName}.test"
+            compose.waitUntil(10_000) { isForeign(foregroundOwner()) }
+            // The picker may hand off from a trampoline activity to the photo picker. Wait until
+            // the foreground package settles so Back is not sent to a window already going away.
+            var stableOwner = ""
+            var stableSince = 0L
+            compose.waitUntil(10_000) {
+                val owner = foregroundOwner()
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (owner != stableOwner) { stableOwner = owner; stableSince = now }
+                isForeign(owner) && now - stableSince >= 300
             }
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(10_000) { compose.activityRule.scenario.state == Lifecycle.State.RESUMED }
             compose.onNodeWithText(choose).assertIsDisplayed()
             compose.runOnIdle { assertEquals("", model().preferences.value.appearance.image) }
         }
