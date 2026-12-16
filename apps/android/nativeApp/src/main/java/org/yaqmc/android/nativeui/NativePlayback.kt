@@ -42,6 +42,31 @@ import kotlinx.coroutines.isActive
 import org.json.JSONObject
 import org.yaqmc.android.R
 
+@Composable
+internal fun PlaybackModeControl(player: PlayerState, model: NativeViewModel, modifier: Modifier = Modifier,
+    textButton: Boolean = false, tint: Color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)) {
+    var expanded by remember { mutableStateOf(false) }
+    val mode = player.visualPlaybackMode
+    Box {
+        if (textButton) NativeTextButton(onClick = { expanded = true }, modifier = modifier.testTag("playback-mode"),
+            size = NativeButtonSize.ExtraSmall) { Text(stringResource(playbackModeLabel(mode))) }
+        else IconButton(onClick = { expanded = true }, modifier = modifier.testTag("playback-mode")) {
+            Icon(painterResource(playbackModeIcon(mode)), stringResource(playbackModeLabel(mode)), Modifier.size(24.dp), tint = tint)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            listOf("sequential", "shuffle", "repeat-one", "repeat-all").forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(playbackModeLabel(option))) },
+                    onClick = { expanded = false; model.setPlaybackMode(option) },
+                    leadingIcon = { Icon(painterResource(playbackModeIcon(option)), null, Modifier.size(22.dp)) },
+                    trailingIcon = { if (mode == option) Icon(Icons.Default.Check, null) },
+                    modifier = Modifier.testTag("playback-mode-$option"),
+                )
+            }
+        }
+    }
+}
+
 @UnstableApi
 @Composable
 internal fun MiniPlayer(
@@ -276,18 +301,11 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit) {
             }
         }
     }
-    val modeLabel = stringResource(when (player.mode) { "shuffle" -> R.string.native_shuffle; "repeat-one" -> R.string.native_repeat_one; else -> R.string.native_sequential })
     HorizontalFloatingToolbar(
         expanded = true,
         modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        NativeTextButton(
-            onClick = {
-                val mode = when (player.mode) { "sequential" -> "shuffle"; "shuffle" -> "repeat-one"; else -> "sequential" }
-                model.command("player_set_primary_playback_mode", JSONObject().put("mode", mode))
-            },
-            size = NativeButtonSize.ExtraSmall,
-        ) { Text(modeLabel) }
+        PlaybackModeControl(player, model, textButton = true)
         IconButton(onClick = { model.openPlayer() }, modifier = Modifier.testTag("queue-open-player")) {
             Icon(painterResource(R.drawable.ic_player_queue_music), stringResource(R.string.native_queue_open_player))
         }

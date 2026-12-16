@@ -68,10 +68,14 @@ internal class NativeCatalogRepository(private val request: suspend (String, JSO
                 val artist = NativeModels.detail("artist", request("provider_artist", provider().put("id", target.id)))
                 if (target.tab == "top") artist else {
                     val value = request("provider_artist_catalog", provider().put("id", target.id).put("kind", target.tab).put("page", number).put("limit", 30))
-                    artist.copy(sections = listOf(if (target.tab == "song") FeedSection(NativeText(R.string.native_all_songs), tracks = NativeModels.tracks(value.optJSONArray("items")), tab = "song")
-                        else FeedSection(NativeText(R.string.native_all_albums), NativeModels.cards(value.optJSONArray("items"), "album"), tab = "album")), hasMore = value.optBoolean("hasMore"))
+                    artist.copy(sections = listOf(when (target.tab) {
+                        "song" -> FeedSection(NativeText(R.string.native_all_songs), tracks = NativeModels.tracks(value.optJSONArray("items")), tab = "song")
+                        "mv" -> FeedSection(NativeText(R.string.native_mv), NativeModels.cards(value.optJSONArray("items"), "mv"), tab = "mv")
+                        else -> FeedSection(NativeText(R.string.native_all_albums), NativeModels.cards(value.optJSONArray("items"), "album"), tab = "album")
+                    }), hasMore = value.optBoolean("hasMore"))
                 }
             }
+            "mv" -> NativeModels.mv(request("provider_mv", provider().put("id", target.id)))
             "statistics" -> {
                 val value = request("statistics_snapshot", JSONObject().put("range", "30-days"))
                 CatalogPage(titleFor("statistics"), NativeText(R.string.native_statistics_summary, value.optLong("qualifiedListeningMs") / 60000, value.optInt("qualifiedPlayCount")),

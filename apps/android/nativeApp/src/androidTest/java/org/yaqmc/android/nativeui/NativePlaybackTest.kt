@@ -96,8 +96,13 @@ class NativePlaybackTest {
         compose.onNodeWithContentDescription("Next track").performClick()
         awaitCall("player_next")
         compose.onNodeWithTag("playback-mode").performClick()
+        compose.onNodeWithTag("playback-mode-repeat-one").performClick()
         awaitCall("player_set_primary_playback_mode")
         assertEquals("repeat-one", core.calls.last { it.first == "player_set_primary_playback_mode" }.second.text("mode"))
+        compose.onNodeWithTag("playback-mode").performClick()
+        compose.onNodeWithTag("playback-mode-repeat-all").performClick()
+        awaitCall("player_set_repeat")
+        assertEquals("all", core.calls.last { it.first == "player_set_repeat" }.second.text("mode"))
         compose.onNodeWithTag("player-progress").performTouchInput {
             swipe(start = Offset(width * 0.05f, centerY), end = center, durationMillis = 500)
         }

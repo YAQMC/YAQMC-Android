@@ -301,14 +301,7 @@ private fun PlayerControls(player: PlayerState, model: NativeViewModel, modifier
             Text(formatTime(player.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f))
         }
         Row(Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                val mode = when (player.mode) { "sequential" -> "shuffle"; "shuffle" -> "repeat-one"; else -> "sequential" }
-                model.command("player_set_primary_playback_mode", JSONObject().put("mode", mode))
-            }, modifier = Modifier.testTag("playback-mode")) {
-                Icon(painterResource(when (player.mode) { "shuffle" -> R.drawable.ic_player_shuffle; "repeat-one" -> R.drawable.ic_player_repeat_one; else -> R.drawable.ic_player_repeat }),
-                    stringResource(when (player.mode) { "shuffle" -> R.string.native_shuffle; "repeat-one" -> R.string.native_repeat_one; else -> R.string.native_sequential }),
-                    Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
-            }
+            PlaybackModeControl(player, model)
             IconButton(onClick = { model.command("player_previous") }, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.native_previous), Modifier.size(32.dp))
             }

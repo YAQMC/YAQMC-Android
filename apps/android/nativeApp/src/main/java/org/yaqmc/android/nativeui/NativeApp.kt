@@ -305,6 +305,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                             preferences.theme, model::setTheme)
                         "player" -> NowPlaying(model, openShare, playerPager, playerPresetLayout, { playerPresetLayout = it }, sharedArtwork, movingCover)
                         "queue" -> Queue(model, openShare)
+                        "mv" -> MvPage(model)
                         else -> Catalog(model, destination, openShare, reportDrawn,
                             homeArtworkViewport = homeArtworkViewport?.takeIf { destination == route })
                     }
@@ -459,6 +460,9 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
     val busy by model.accountBusy.collectAsStateWithLifecycle()
     val methods by model.loginMethods.collectAsStateWithLifecycle()
     val route by model.route.collectAsStateWithLifecycle()
+    val plugins by model.plugins.state.collectAsStateWithLifecycle()
+    val supportsAccount = plugins.providers.firstOrNull { it.text("providerId") == route.providerId }
+        ?.optJSONObject("capabilities")?.optBoolean("account", true) != false
     LaunchedEffect(route.providerId, route.profileId) { model.refreshAccount(); model.loadLoginMethods() }
     var confirmSignOut by remember { mutableStateOf(false) }
     var quickActions by remember { mutableStateOf(false) }
@@ -483,6 +487,12 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
             }
         }
         item { AccountMembership(account) }
+        if (supportsAccount) item {
+            Column {
+                NativeSettingRow(stringResource(R.string.native_recent), tag = "account-recent") { model.openLibrary("recent") }
+                NativeSettingRow(stringResource(R.string.native_statistics), tag = "account-statistics") { model.navigate(NativeRoute("statistics")) }
+            }
+        }
         if (busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (account.qr.isNotBlank()) item {
             val qr = remember(account.qr) { runCatching { Base64.decode(account.qr.substringAfter(','), Base64.DEFAULT) }.getOrNull() }

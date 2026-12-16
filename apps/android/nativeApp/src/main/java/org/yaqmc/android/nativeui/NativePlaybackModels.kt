@@ -46,6 +46,28 @@ internal data class PlayerState(
     val busy: Boolean get() = phase in setOf("loading", "buffering")
 }
 
+/** Repeat All is a distinct visual mode even though Core keeps it as a repeat flag. */
+internal val PlayerState.visualPlaybackMode: String
+    get() = when {
+        repeat == "all" -> "repeat-all"
+        repeat == "one" || mode == "repeat-one" -> "repeat-one"
+        mode == "shuffle" || order == "shuffle" -> "shuffle"
+        else -> "sequential"
+    }
+
+internal fun playbackModeLabel(mode: String): Int = when (mode) {
+    "shuffle" -> R.string.native_shuffle
+    "repeat-one" -> R.string.native_repeat_one
+    "repeat-all" -> R.string.native_repeat_all
+    else -> R.string.native_sequential
+}
+
+internal fun playbackModeIcon(mode: String): Int = when (mode) {
+    "shuffle" -> R.drawable.ic_player_shuffle
+    "repeat-one" -> R.drawable.ic_player_repeat_one
+    else -> R.drawable.ic_player_repeat
+}
+
 internal object NativePlayback {
     private fun qualityCapabilities(track: Track?, selection: JSONObject?): List<QualityCapability> {
         val capabilities = selection?.optJSONArray("qualityCapabilities").objects().map {

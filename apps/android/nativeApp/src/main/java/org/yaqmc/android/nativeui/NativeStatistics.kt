@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
@@ -61,13 +62,31 @@ internal data class NativeStatisticsSnapshot(
 internal data class NativeStatisticsState(
     val range: String = "30-days", val snapshot: NativeStatisticsSnapshot? = null,
     val loading: Boolean = false, val clearing: Boolean = false, val error: Boolean = false,
+    val exporting: String? = null,
 )
 
 @UnstableApi
 @Composable
 internal fun NativeStatistics(model: NativeViewModel) {
+    var section by rememberSaveable { mutableStateOf("local") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NativeToggleButton(section == "local", { section = "local" },
+                modifier = Modifier.testTag("statistics-section-local")) { Text(stringResource(R.string.native_stats_local)) }
+            NativeToggleButton(section == "official", { section = "official" },
+                modifier = Modifier.testTag("statistics-section-official")) { Text(stringResource(R.string.native_stats_official)) }
+        }
+        if (section == "official") OfficialStatistics(model) else LocalStatistics(model)
+    }
+}
+
+@UnstableApi
+@Composable
+private fun LocalStatistics(model: NativeViewModel) {
     val state by model.statistics.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]
+    val context = androidx.compose.ui.platform.LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { model.loadStatistics() }
     val ranges = listOf("7-days" to R.string.native_stats_7_days,
@@ -127,7 +146,15 @@ internal fun NativeStatistics(model: NativeViewModel) {
                 item { StatisticDimensions(R.string.native_stats_providers, snapshot.providers, quality = false) }
             }
             item { Text(stringResource(R.string.native_stats_storage, readableBytes(snapshot.databaseBytes))) }
-            item { NativeOutlinedButton(enabled = !state.clearing, onClick = { confirmClear = true }) {
+            item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("json" to R.string.native_stats_export_json, "csv" to R.string.native_stats_export_csv).forEach { (format, label) ->
+                    NativeOutlinedButton(enabled = state.exporting == null && !state.clearing,
+                        onClick = { model.exportStatistics(format, context) }, modifier = Modifier.testTag("statistics-export-$format")) {
+                        Text(stringResource(if (state.exporting == format) R.string.native_stats_exporting else label))
+                    }
+                }
+            } }
+            item { NativeOutlinedButton(enabled = !state.clearing && state.exporting == null, onClick = { confirmClear = true }) {
                 Text(stringResource(R.string.native_stats_clear))
             } }
         }

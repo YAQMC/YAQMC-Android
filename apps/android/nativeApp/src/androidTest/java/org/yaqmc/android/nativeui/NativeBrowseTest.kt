@@ -55,7 +55,7 @@ class NativeBrowseTest {
     @Test fun discoverOpensCatalogAndReloadsWhileKeepingTheSelectedTab() {
         val model = installFake()
         compose.onNodeWithTag("nav-discover").performClick()
-        compose.waitUntil(5000) { model.page.value.page.tabs.size == 5 }
+        compose.waitUntil(5000) { model.page.value.page.tabs.size == 7 }
         fun open(tab: String, title: String, method: String, key: String, id: String) {
             compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("catalog-tabs"))
             compose.onNodeWithTag("catalog-tabs").performScrollToNode(hasTestTag("catalog-tab-$tab"))

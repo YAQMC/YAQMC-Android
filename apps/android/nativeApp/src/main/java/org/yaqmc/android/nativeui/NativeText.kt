@@ -27,6 +27,7 @@ internal fun titleFor(kind: String): NativeText = NativeText(when (kind) {
     "song" -> R.string.native_songs; "player" -> R.string.native_now_playing
     "plugins", "plugin-page", "plugin-store" -> R.string.native_plugins
     "comments" -> R.string.native_comments
+    "mv" -> R.string.native_mv
     "queue" -> R.string.native_queue; else -> R.string.native_music
 })
 

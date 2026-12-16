@@ -103,6 +103,11 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     private var continuationNotificationRevision = 0L
     private val _statistics = MutableStateFlow(NativeStatisticsState())
     val statistics = _statistics.asStateFlow()
+    private val _officialStatistics = MutableStateFlow(NativeOfficialStatisticsState())
+    val officialStatistics = _officialStatistics.asStateFlow()
+    private var officialStatisticsJob: Job? = null
+    private val _playReport = MutableStateFlow(NativePlayReportState())
+    val playReport = _playReport.asStateFlow()
     private val _diagnostics = MutableStateFlow(NativeDiagnosticsState())
     val diagnostics = _diagnostics.asStateFlow()
     private val _diagnosticUpload = MutableStateFlow(NativeDiagnosticUploadState())
@@ -263,6 +268,8 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
                         refreshAccount()
                         if (before.revision != account.value.revision || before.state != account.value.state) {
                             pageCache.clear()
+                            officialStatisticsJob?.cancel()
+                            _officialStatistics.value = NativeOfficialStatisticsState()
                             if (route.value.kind in setOf("favorites", "recent", "account-playlists", "account-playlist")) load(refresh = true)
                         }
                         refreshHomeForAccountChange(before)
@@ -388,7 +395,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     }
 
     fun artistTab(tab: String) {
-        if (_route.value.kind != "artist" || tab !in setOf("top", "song", "album") || tab == _route.value.tab) return
+        if (_route.value.kind != "artist" || tab !in setOf("top", "song", "album", "mv") || tab == _route.value.tab) return
         cancelPlaybackPreparation()
         _route.value = _route.value.copy(tab = tab)
         load()
@@ -514,6 +521,11 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     fun command(method: String, params: JSONObject = JSONObject()): Job {
         if (org.yaqmc.android.media.PlaybackService.isPlaybackStartMethod(method) || method in setOf("player_pause", "player_stop")) cancelPlaybackPreparation()
         return action { executeCommand(method, params) }
+    }
+
+    fun setPlaybackMode(mode: String) {
+        if (mode == "repeat-all") command("player_set_repeat", JSONObject().put("mode", "all"))
+        else if (mode in setOf("sequential", "shuffle", "repeat-one")) command("player_set_primary_playback_mode", JSONObject().put("mode", mode))
     }
 
     private suspend fun executeCommand(method: String, params: JSONObject) {
@@ -781,6 +793,38 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         syncInBackground("provider_status") {
             val status = core.objectResult("provider_status", provider())
             if (revision == preferredQualityRevision) _quality.value = status.text("preferredQuality", "automatic")
+        }
+    }
+
+    fun loadPlayReport(quiet: Boolean = false) {
+        val scope = route.value.providerId to route.value.profileId
+        if (scope.first != "qqmusic") { _playReport.value = NativePlayReportState(); return }
+        val current = _playReport.value
+        if (current.busy || (current.loading && quiet)) return
+        _playReport.value = current.copy(loading = true, error = false, supported = true)
+        viewModelScope.launch {
+            try {
+                val result = core.objectResult("provider_play_report", provider(scope.first, scope.second))
+                if (scope == (route.value.providerId to route.value.profileId)) _playReport.value = NativePlayReportState.parse(result)
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                if (scope == (route.value.providerId to route.value.profileId)) _playReport.value = _playReport.value.copy(loading = false, error = true)
+            }
+        }
+    }
+
+    fun setPlayReport(enabled: Boolean) {
+        val scope = route.value.providerId to route.value.profileId
+        if (scope.first != "qqmusic" || _playReport.value.busy) return
+        _playReport.value = _playReport.value.copy(busy = true, error = false)
+        viewModelScope.launch {
+            try {
+                val result = core.objectResult("provider_play_report", provider(scope.first, scope.second).put("enabled", enabled))
+                if (scope == (route.value.providerId to route.value.profileId)) _playReport.value = NativePlayReportState.parse(result)
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                if (scope == (route.value.providerId to route.value.profileId)) _playReport.value = _playReport.value.copy(busy = false, error = true)
+            }
         }
     }
 
@@ -1206,6 +1250,80 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
             } catch (error: CancellationException) { throw error }
             catch (_: Exception) {
                 _statistics.value = _statistics.value.copy(loading = false, error = true)
+            }
+        }
+    }
+
+    fun loadOfficialStatistics(force: Boolean = false) {
+        val account = _account.value
+        if (!account.authenticated || account.providerId != "qqmusic") return
+        val current = _officialStatistics.value
+        if (current.loading) return
+        if (!force && current.data != null) return
+        officialStatisticsJob?.cancel()
+        _officialStatistics.value = current.copy(loading = current.data == null, refreshing = current.data != null)
+        officialStatisticsJob = viewModelScope.launch {
+            try {
+                val result = core.objectResult("qqmusic_account_listening_statistics")
+                _officialStatistics.value = NativeOfficialStatisticsState(data = result)
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                _officialStatistics.value = _officialStatistics.value.copy(loading = false, refreshing = false, error = true)
+            }
+        }
+    }
+
+    fun loadOfficialStatisticsDetail(card: JSONObject, force: Boolean = false) {
+        val id = card.text("id")
+        val cmd = card.optLong("cmd")
+        if (id.isBlank() || cmd == 0L) return
+        val state = _officialStatistics.value
+        val previous = state.details[id]
+        if (previous?.loading == true || (!force && previous?.data != null)) return
+        _officialStatistics.value = state.copy(details = state.details + (id to OfficialStatisticsDetailState(loading = true)))
+        viewModelScope.launch {
+            try {
+                val params = JSONObject().put("cmd", cmd).put("tjReport", card.text("tjReport"))
+                if (!card.isNull("ext")) params.put("ext", card.opt("ext"))
+                val result = core.objectResult("qqmusic_account_listening_statistics_detail", params)
+                val latest = _officialStatistics.value
+                _officialStatistics.value = latest.copy(details = latest.details + (id to OfficialStatisticsDetailState(data = result)))
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                val latest = _officialStatistics.value
+                _officialStatistics.value = latest.copy(details = latest.details + (id to OfficialStatisticsDetailState(error = true)))
+            }
+        }
+    }
+
+    fun exportStatistics(format: String, context: Context) {
+        if (format !in setOf("json", "csv")) return
+        val current = _statistics.value
+        if (current.exporting != null || current.clearing) return
+        val range = current.range
+        val directory = File(getApplication<Application>().cacheDir, "statistics").apply { mkdirs() }
+        val file = File(directory, "YAQMC-statistics-$range.$format")
+        _statistics.value = current.copy(exporting = format)
+        viewModelScope.launch {
+            try {
+                val result = core.objectResult("statistics_export_to", JSONObject().put("request",
+                    JSONObject().put("range", range).put("format", format).put("path", file.absolutePath)))
+                val target = File(result.text("path").ifBlank { file.absolutePath })
+                _message.value = NativeText(R.string.native_stats_exported_count, result.optLong("sessionCount"))
+                if (target.isFile) {
+                    val uri = FileProvider.getUriForFile(context, context.packageName + ".diagnostics", target)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = if (format == "json") "application/json" else "text/csv"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(send, localizedString(R.string.native_stats_export)))
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                _message.value = errorText(error, R.string.native_stats_export_failed)
+            } finally {
+                _statistics.value = _statistics.value.copy(exporting = null)
             }
         }
     }

@@ -4,13 +4,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,12 +35,6 @@ internal fun Library(model: NativeViewModel) {
                     open = { model.openLibrary("favorites") }) { Icon(Icons.Default.Favorite, null, Modifier.size(30.dp)) }
                 LibraryCollection(stringResource(R.string.native_my_playlists), Modifier.weight(1f).fillMaxHeight(), featured = false,
                     open = { model.openLibrary("account-playlists") }) { Icon(painterResource(R.drawable.ic_player_queue_music), null, Modifier.size(30.dp)) }
-            }
-        }
-        item {
-            Column(Modifier.padding(top = 8.dp)) {
-                if (supportsAccount) LibraryAction(stringResource(R.string.native_recent), R.drawable.ic_library_history) { model.openLibrary("recent") }
-                LibraryAction(stringResource(R.string.native_statistics), R.drawable.ic_library_statistics) { model.navigate(NativeRoute("statistics")) }
             }
         }
         if (plugins.providers.any { !it.optBoolean("isDefault") }) item {
@@ -74,15 +66,5 @@ private fun LibraryCollection(title: String, modifier: Modifier, featured: Boole
             Spacer(Modifier.height(24.dp))
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
-    }
-}
-
-@Composable
-private fun LibraryAction(title: String, icon: Int, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = open)
-        .heightIn(min = 68.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(icon), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

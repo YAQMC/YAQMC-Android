@@ -24,7 +24,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
+import org.json.JSONObject
 import org.yaqmc.android.R
+
+internal data class NativePlayReportState(
+    val supported: Boolean = false, val loaded: Boolean = false, val enabled: Boolean = false,
+    val reportStatus: String = "", val lastError: String = "",
+    val loading: Boolean = false, val busy: Boolean = false, val error: Boolean = false,
+) {
+    companion object {
+        fun parse(value: JSONObject) = NativePlayReportState(
+            supported = true, loaded = true, enabled = value.optBoolean("enabled"),
+            reportStatus = value.text("reportStatus"), lastError = value.text("lastErrorCode"),
+        )
+    }
+}
 
 @UnstableApi
 @Composable
@@ -36,6 +50,17 @@ internal fun Settings(model: NativeViewModel) {
     val preferences by model.preferences.collectAsStateWithLifecycle()
     val quality by model.quality.collectAsStateWithLifecycle()
     val qualityBusy by model.qualityBusy.collectAsStateWithLifecycle()
+    val playReport by model.playReport.collectAsStateWithLifecycle()
+    LaunchedEffect(model) { model.loadPlayReport() }
+    val playReportSummary = when {
+        playReport.error -> stringResource(R.string.native_play_report_error)
+        playReport.enabled -> stringResource(when (playReport.reportStatus) {
+            "reported" -> R.string.native_play_report_reported
+            "unconfirmed" -> R.string.native_play_report_unconfirmed
+            else -> R.string.native_play_report_waiting
+        })
+        else -> stringResource(R.string.native_play_report_summary)
+    }
     var languageDialog by rememberSaveable { mutableStateOf(false) }
     var qualityDialog by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("settings-list"), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -49,6 +74,16 @@ internal fun Settings(model: NativeViewModel) {
                 modifier = Modifier.fillMaxWidth().testTag("settings-concurrent-playback")
                     .toggleable(preferences.allowConcurrentPlayback, role = Role.Switch, onValueChange = model::setAllowConcurrentPlayback),
             ) { Text(stringResource(R.string.native_allow_concurrent_playback)) }
+        }
+        if (playReport.supported) item {
+            ListItem(
+                supportingContent = { Text(playReportSummary) },
+                trailingContent = { Switch(checked = playReport.enabled, onCheckedChange = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+                modifier = Modifier.fillMaxWidth().testTag("settings-play-report")
+                    .toggleable(playReport.enabled, enabled = !playReport.busy && !playReport.loading, role = Role.Switch,
+                        onValueChange = model::setPlayReport),
+            ) { Text(stringResource(R.string.native_play_report)) }
         }
         item { NativeSettingRow(stringResource(R.string.native_lyric_settings), tag = "settings-lyrics") { model.navigate(NativeRoute("lyric-settings")) } }
         item { SettingsSection(stringResource(R.string.native_settings_personalization)) }

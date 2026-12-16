@@ -55,10 +55,12 @@ class NativeCatalogTest {
 
     @Test fun discoverShowsReachableContentAndReportsStaleData() {
         val page = NativeModels.discover(JSONObject("""{"stale":true,"featured":[{"id":"f","title":"Feature"}],"popularSonglists":[{"id":"p"},{}],"charts":[{"id":"c"}],"newSongs":{"tracks":[{"id":"s"}]},"newAlbums":[{"id":"a"}],"categories":[{"encArea":"x"}],"newMvs":[{"id":"m","artist":"Singer"}],"podcasts":[{"id":"pod"}]}"""))
-        assertEquals(listOf("featured", "charts", "newSongs", "newAlbums", "categories"), page.tabs.map { it.id })
-        assertEquals(listOf("p", "c", "a", "x"), page.sections.flatMap { it.cards }.map { it.id })
-        assertTrue(page.sections.flatMap { it.cards }.all { it.navigable })
+        assertEquals(listOf("featured", "charts", "newSongs", "newAlbums", "categories", "newMvs", "podcasts"), page.tabs.map { it.id })
+        assertEquals(listOf("f", "p", "c", "a", "x", "m", "pod"), page.sections.flatMap { it.cards }.map { it.id })
+        assertFalse(page.sections.first { it.tab == "featured" }.cards.single().navigable)
         assertTrue(page.sections.single { it.tab == "categories" }.cards.single().navigable)
+        assertTrue(page.sections.single { it.tab == "newMvs" }.cards.single().navigable)
+        assertFalse(page.sections.single { it.tab == "podcasts" }.cards.single().navigable)
         assertEquals("s", page.sections.single { it.tab == "newSongs" }.tracks.single().id)
         assertTrue(page.stale)
     }
@@ -92,18 +94,18 @@ class NativeCatalogTest {
         assertTrue(detail.raw.getJSONObject("summary").canEdit("canRename"))
     }
 
-    @Test fun searchesUseFourKindsAndPreservePageNumbers() = runBlocking {
+    @Test fun searchesUseFiveKindsAndPreservePageNumbers() = runBlocking {
         val seen = mutableListOf<Pair<String, JSONObject>>()
         val repository = NativeCatalogRepository { method, params ->
             seen += method to params
             JSONObject("""{"items":[{"id":"result"}],"hasMore":true}""")
         }
-        for (kind in listOf("song", "artist", "album", "playlist")) {
+        for (kind in listOf("song", "artist", "album", "playlist", "mv")) {
             val page = repository.load(NativeRoute("search", query = "keyword", searchKind = kind), false, 3, null)
             assertTrue(page.hasMore)
             assertEquals("result", if (kind == "song") page.tracks.single().id else page.sections.single().cards.single().id)
         }
-        assertEquals(listOf("song", "artist", "album", "playlist"), seen.map { it.second.getString("kind") })
+        assertEquals(listOf("song", "artist", "album", "playlist", "mv"), seen.map { it.second.getString("kind") })
         assertTrue(seen.all { it.first == "provider_search" && it.second.getInt("page") == 3 && it.second.getInt("limit") == 30 })
     }
 
@@ -124,6 +126,23 @@ class NativeCatalogTest {
         assertEquals("provider_artist_catalog", seen.last().first)
         assertEquals(2, seen.last().second.getInt("page"))
         assertEquals("album", seen.last().second.getString("kind"))
+    }
+
+    @Test fun musicVideoUsesProviderMvAndKeepsLoopbackStream() = runBlocking {
+        val seen = mutableListOf<Pair<String, JSONObject>>()
+        val repository = NativeCatalogRepository { method, params ->
+            seen += method to params
+            JSONObject("""{"id":"qqmusic:mv:1","title":"Night flight","artist":"Singer","durationMs":120000,"streamUrl":"http://127.0.0.1:1234/mv/token"}""")
+        }
+        val page = repository.load(NativeRoute("mv", "qqmusic:mv:1"), false, 1, null)
+        assertEquals("provider_mv", seen.single().first)
+        assertEquals("qqmusic:mv:1", seen.single().second.getString("id"))
+        assertEquals("Night flight", page.title.value)
+        assertEquals("http://127.0.0.1:1234/mv/token", page.raw.text("streamUrl"))
+        val artistMv = repository.load(NativeRoute("artist", "a", tab = "mv"), false, 1, null)
+        assertEquals("provider_artist_catalog", seen.last().first)
+        assertEquals("mv", seen.last().second.getString("kind"))
+        assertEquals("mv", artistMv.sections.single().tab)
     }
 
     @Test fun accountCursorIsOpaqueAndStaleFlagIsNotLost() = runBlocking {

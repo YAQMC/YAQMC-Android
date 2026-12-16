@@ -57,12 +57,17 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
     val catalogActionsEnabled = state.loaded
     val accountPage = route.kind in setOf("favorites", "recent", "account-playlists", "account-playlist")
     val page = if (accountPage && !account.authenticated) CatalogPage(titleFor(route.kind)) else state.page
+    val contributions by model.plugins.contributions.collectAsStateWithLifecycle()
+    val pluginState by model.plugins.state.collectAsStateWithLifecycle()
+    val supportsMv = pluginState.providers.firstOrNull { it.text("providerId") == route.providerId }
+        ?.optJSONObject("capabilities")?.optBoolean("musicVideos") == true
+    val visibleTabs = page.tabs.filter { it.id != "mv" || supportsMv }
+    val searchKinds = listOf("song", "artist", "album", "playlist") + if (supportsMv) listOf("mv") else emptyList()
     val activeTab = when (route.kind) {
-        "discover" -> page.tabs.find { it.id == rememberedTab }?.id ?: page.tabs.firstOrNull()?.id.orEmpty()
+        "discover" -> visibleTabs.find { it.id == rememberedTab }?.id ?: visibleTabs.firstOrNull()?.id.orEmpty()
         "artist" -> route.tab
         else -> ""
     }
-    val contributions by model.plugins.contributions.collectAsStateWithLifecycle()
     val homeLayout = contributions.optJSONObject("homeLayout")
     val homeHidden = homeLayout?.optJSONArray("hidden")?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
     val homeOrder = homeLayout?.optJSONArray("order")?.let { array -> (0 until array.length()).map { array.optString(it) } }.orEmpty()
@@ -88,7 +93,7 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
     val columns = (maxWidth / 180.dp).toInt().coerceIn(2, 5)
     Column(Modifier.fillMaxSize()) {
         if (route.kind == "search" && route.query.isNotBlank()) LazyRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf("song", "artist", "album", "playlist")) { kind ->
+            items(searchKinds) { kind ->
                 NativeToggleButton(route.searchKind == kind, { model.search(route.query, kind) }, modifier = Modifier.testTag("search-kind-$kind")) { Text(titleFor(kind).resolve()) }
             }
         }
@@ -107,8 +112,8 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
             if (page.links.isNotEmpty()) item { EntityLinks(page.links, model) }
             if (page.metadata.isNotEmpty()) item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { page.metadata.forEach { Text(it.resolve(), style = MaterialTheme.typography.bodyMedium) } } }
             if (route.kind in setOf("playlist", "account-playlist")) item { PlaylistActions(model, route, page) }
-            if (page.tabs.isNotEmpty()) item {
-                LazyRow(Modifier.testTag("catalog-tabs"), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(page.tabs, key = { it.id }) { tab ->
+            if (visibleTabs.isNotEmpty()) item {
+                LazyRow(Modifier.testTag("catalog-tabs"), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(visibleTabs, key = { it.id }) { tab ->
                     NativeToggleButton(activeTab == tab.id, { if (route.kind == "discover") model.selectDiscoverTab(tab.id) else model.artistTab(tab.id) },
                         modifier = Modifier.testTag("catalog-tab-${tab.id}")) { Text(tab.title.resolve()) }
                 } }
@@ -148,11 +153,28 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
                         if (section.continuation != null && section.tracks.isNotEmpty()) NativeTextButton(
                             onClick = { model.play(section.tracks, continuation = section.continuation) }, enabled = catalogActionsEnabled,
                         ) { Text(stringResource(R.string.native_play)) }
+                        if (route.kind == "home" && section.layoutKey == "for-you") NativeTextButton(
+                            onClick = { model.load(refresh = true) }, enabled = state.loaded && !state.loading,
+                            modifier = Modifier.testTag("home-refresh"),
+                        ) { Text(stringResource(R.string.native_refresh)) }
                     }
                 }
-                // The first home row is the three dedicated recommendation entry points.
+                // The first home row is the dedicated spotlight shelf; the radar module uses paged rows.
                 if (route.kind == "home" && section.layoutKey == "for-you" && section.cards.isNotEmpty()) item("hero") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(section.cards, key = { it.id }) { card -> CatalogCard(card, model, Modifier.width(220.dp), homeArtworkViewport, catalogActionsEnabled) } }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val cardWidth = (maxWidth * 0.42f).coerceIn(130.dp, 200.dp)
+                        LazyRow(Modifier.fillMaxWidth().testTag("home-spotlight-row"),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            items(section.cards, key = { it.id }) { card ->
+                                SpotlightCard(card, model, Modifier.width(cardWidth), homeArtworkViewport, catalogActionsEnabled)
+                            }
+                        }
+                    }
+                } else if (route.kind == "home" && section.layoutKey == "radar" && section.tracks.isNotEmpty()) {
+                    item("radar") {
+                        RadarRecommendationGrid(section.tracks, model, share, homeArtworkViewport,
+                            catalogActionsEnabled, section.continuation)
+                    }
                 } else {
                     section.cards.chunked(columns).forEachIndexed { rowIndex, row ->
                         item("cards-$sectionIndex-$rowIndex") {
@@ -163,9 +185,10 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
                         }
                     }
                 }
-                itemsIndexed(section.tracks, key = { index, track -> "$sectionIndex-$index-${track.key}" }) { _, track ->
-                    TrackRow(track, model, share, homeArtworkViewport, enabled = catalogActionsEnabled, play = { model.playTrack(section.tracks, track, section.continuation) })
-                }
+                if (!(route.kind == "home" && section.layoutKey == "radar"))
+                    itemsIndexed(section.tracks, key = { index, track -> "$sectionIndex-$index-${track.key}" }) { _, track ->
+                        TrackRow(track, model, share, homeArtworkViewport, enabled = catalogActionsEnabled, play = { model.playTrack(section.tracks, track, section.continuation) })
+                    }
             }
             if (!state.loading && state.error == null && sections.all { it.cards.isEmpty() && it.tracks.isEmpty() } && (!accountPage || account.authenticated)) item {
                 Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

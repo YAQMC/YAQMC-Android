@@ -115,8 +115,8 @@ class NativeExperienceUiTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.runOnIdle { assertEquals("library", model.route.value.kind) }
         compose.onNodeWithText("我的歌单").assertIsDisplayed()
-        compose.onNodeWithText("最近播放").assertIsDisplayed()
-        compose.onNodeWithText("收听统计").assertIsDisplayed()
+        compose.onNodeWithText("最近播放").assertDoesNotExist()
+        compose.onNodeWithText("收听统计").assertDoesNotExist()
         capture("ux-library")
         compose.runOnIdle { model.setTheme("dark") }
         capture("ux-library-dark")
@@ -129,6 +129,8 @@ class NativeExperienceUiTest {
         compose.onNodeWithTag("nav-account").performClick()
         compose.onNodeWithTag("account-list").assertIsDisplayed()
         compose.onNodeWithText("音乐爱好者").assertIsDisplayed()
+        compose.onNodeWithTag("account-recent").assertIsDisplayed()
+        compose.onNodeWithTag("account-statistics").assertIsDisplayed()
         compose.onNodeWithTag("open-settings").assertIsDisplayed()
         capture("ux-account")
         compose.onNodeWithTag("open-settings").performClick()

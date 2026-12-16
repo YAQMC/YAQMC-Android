@@ -20,6 +20,14 @@ class NativePlaybackModelsTest {
         assertEquals("shuffle", state.order)
     }
 
+    @Test fun repeatAllRemainsADistinctVisualMode() {
+        val state = NativePlayback.decode(queue().put("playbackOrder", "sequential").put("repeat", "all"))
+        assertEquals("repeat-all", state.visualPlaybackMode)
+        assertEquals("repeat-one", NativePlayback.decode(queue().put("repeat", "one")).visualPlaybackMode)
+        assertEquals("shuffle", NativePlayback.decode(queue().put("playbackOrder", "shuffle").put("repeat", "off")).visualPlaybackMode)
+        assertEquals("sequential", NativePlayback.decode(queue().put("playbackOrder", "sequential").put("repeat", "off")).visualPlaybackMode)
+    }
+
     @Test fun emptyAuthoritativeUpcomingDoesNotInventMoreSongs() {
         val state = NativePlayback.decode(queue().put("upcomingQueueEntryIds", JSONArray()))
         assertTrue(state.authoritative)

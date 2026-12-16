@@ -45,7 +45,7 @@ internal data class CatalogItem(
     val subtitle: String = json.optJSONObject("artist")?.text("name")
         ?: json.optJSONObject("owner")?.text("displayName") ?: json.text("creator", json.text("subtitle", json.text("artist")))
     val playable: Boolean get() = kind in setOf("playlist", "album", "account-playlist")
-    val navigable: Boolean get() = kind in setOf("playlist", "album", "artist", "area", "account-playlist")
+    val navigable: Boolean get() = kind in setOf("playlist", "album", "artist", "area", "account-playlist", "mv")
 }
 
 internal data class FeedSection(
@@ -122,15 +122,30 @@ internal object NativeModels {
     fun discover(value: JSONObject): CatalogPage {
         fun items(key: String, kind: String) = cards(value.optJSONArray(key), kind).filter { it.id.isNotBlank() }
         val sections = listOf(
+            FeedSection(NativeText(R.string.native_featured), items("featured", "featured"), tab = "featured"),
             FeedSection(NativeText(R.string.native_popular_playlists), items("popularSonglists", "playlist"), tab = "featured"),
             FeedSection(NativeText(R.string.native_charts), items("charts", "playlist"), tab = "charts"),
             FeedSection(NativeText(R.string.native_new_songs),
                 tracks = tracks(value.optJSONObject("newSongs")?.optJSONArray("tracks")).filter { it.id.isNotBlank() }, tab = "newSongs"),
             FeedSection(NativeText(R.string.native_new_albums), items("newAlbums", "album"), tab = "newAlbums"),
             FeedSection(NativeText(R.string.native_categories), items("categories", "area"), tab = "categories"),
+            FeedSection(NativeText(R.string.native_new_mvs), items("newMvs", "mv"), tab = "newMvs"),
+            FeedSection(NativeText(R.string.native_podcasts), items("podcasts", "podcast"), tab = "podcasts"),
         ).filter { it.cards.isNotEmpty() || it.tracks.isNotEmpty() }
         return CatalogPage(titleFor("discover"), NativeText(R.string.native_discover_subtitle),
-            sections = sections, tabs = sections.map { CatalogTab(it.tab, it.title) }, stale = value.optBoolean("stale"))
+            sections = sections, tabs = sections.map { CatalogTab(it.tab, it.title) }.distinctBy { it.id }, stale = value.optBoolean("stale"))
+    }
+
+    /** Music video detail is a single playable video rather than a catalog list. */
+    fun mv(value: JSONObject): CatalogPage {
+        val title = value.text("title")
+        val artist = value.text("artist")
+        return CatalogPage(
+            title = NativeText(title.ifBlank { artist }),
+            subtitle = NativeText(value.text("description")),
+            artwork = value.optJSONObject("artwork")?.text("src").orEmpty(),
+            raw = value,
+        )
     }
 
     fun detail(kind: String, value: JSONObject): CatalogPage {
@@ -167,7 +182,7 @@ internal object NativeModels {
             summary.optJSONObject("artwork")?.text("src").orEmpty(), sections,
             hasMore = trackPage?.text("nextCursor")?.isNotEmpty() == true,
             cursor = trackPage?.text("nextCursor")?.takeIf(String::isNotEmpty),
-            tabs = if (kind == "artist") listOf(CatalogTab("top", NativeText(R.string.native_top_songs)), CatalogTab("song", NativeText(R.string.native_all_songs)), CatalogTab("album", NativeText(R.string.native_all_albums))) else emptyList(),
+            tabs = if (kind == "artist") listOf(CatalogTab("top", NativeText(R.string.native_top_songs)), CatalogTab("song", NativeText(R.string.native_all_songs)), CatalogTab("album", NativeText(R.string.native_all_albums)), CatalogTab("mv", NativeText(R.string.native_mv))) else emptyList(),
             metadata = metadata, links = links, raw = value,
             total = if (trackPage == null || trackPage.isNull("total")) null else trackPage.optInt("total"), stale = trackPage?.optBoolean("stale") == true)
     }
