@@ -104,10 +104,11 @@ class NativePreferencesTest {
     }
 
     @Test fun libraryChildrenShareOneRootWhileOtherDestinationsKeepTheirIdentity() {
-        assertEquals(listOf("home", "discover", "library", "search"), nativeRootDestinations)
+        assertEquals(listOf("home", "discover", "library", "account"), nativeRootDestinations)
         listOf("favorites", "account-playlists", "account-playlist", "recent", "statistics").forEach {
             assertEquals("library", selectedRoot(it))
         }
+        assertEquals("account", selectedRoot("account"))
         assertEquals("search", selectedRoot("search"))
         assertEquals("settings", selectedRoot("settings"))
     }

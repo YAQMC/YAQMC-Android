@@ -63,6 +63,7 @@ class NativeExperienceUiTest {
 
     @Test fun pluginBackReturnsToTheOwningPage() {
         install()
+        compose.onNodeWithTag("nav-account").performClick()
         compose.onNodeWithTag("open-settings").performClick()
         compose.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-plugins"))
         compose.onNodeWithTag("settings-plugins").performClick()
@@ -90,7 +91,7 @@ class NativeExperienceUiTest {
 
     @Test fun searchAndLibraryRestoreTheirOwnDestinationAndScrollWithoutReloading() {
         install()
-        compose.onNodeWithTag("nav-search").performClick()
+        compose.onNodeWithTag("search-entry").performClick()
         compose.onNodeWithTag("search-input").performTextInput("音乐")
         compose.onNodeWithTag("search-input").performImeAction()
         compose.waitUntil(5000) { model.page.value.page.tracks.size == 60 }
@@ -101,11 +102,11 @@ class NativeExperienceUiTest {
         compose.onNodeWithTag("nav-library").performClick()
         compose.onNodeWithText("我喜欢的音乐").performClick()
         compose.waitUntil(5000) { model.route.value.kind == "favorites" && model.page.value.loaded }
-        compose.onNodeWithTag("nav-search").performClick()
+        compose.onNodeWithTag("nav-home").performClick()
         compose.onNodeWithTag("search-input").assertTextContains("音乐")
         compose.onNodeWithTag("search-kind-song").assertIsSelected()
         compose.onNodeWithTag("mini-player-open").assertIsDisplayed()
-        compose.onNodeWithTag("open-settings").assertIsDisplayed()
+        compose.onNodeWithTag("open-settings").assertDoesNotExist()
         assertEquals(position, scrollPosition(), 0.5f)
         assertEquals(1, core.calls.count { it.first == "provider_search" })
         capture("ux-search-restored")
@@ -125,6 +126,11 @@ class NativeExperienceUiTest {
     @Test fun settingsHaveTheirOwnEntryAndAccountAndStorageRemainSeparate() {
         install()
         capture("ux-home")
+        compose.onNodeWithTag("nav-account").performClick()
+        compose.onNodeWithTag("account-list").assertIsDisplayed()
+        compose.onNodeWithText("音乐爱好者").assertIsDisplayed()
+        compose.onNodeWithTag("open-settings").assertIsDisplayed()
+        capture("ux-account")
         compose.onNodeWithTag("open-settings").performClick()
         compose.onNodeWithTag("settings-list").assertIsDisplayed()
         compose.onNodeWithTag("settings-concurrent-playback").assertIsOff().performClick().assertIsOn()
@@ -156,11 +162,9 @@ class NativeExperienceUiTest {
         compose.onNodeWithTag("theme-light").performClick()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("open-account").performClick()
         compose.onNodeWithTag("account-list").assertIsDisplayed()
         compose.onNodeWithText("音乐爱好者").assertIsDisplayed()
         compose.onNodeWithTag("open-settings").assertIsDisplayed()
-        capture("ux-account")
     }
 
     @Test fun miniPlayerAndQueueUseThePrimaryClickAndKeepListeningContext() {

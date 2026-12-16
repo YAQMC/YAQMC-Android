@@ -68,6 +68,7 @@ class NativeMaintenanceUiTest {
         compose.runOnIdle { model.observe() }
         compose.waitUntil(5000) { "continuation_snapshot" in calls && model.page.value.loaded }
         assertFalse("provider_status" in calls)
+        compose.onNodeWithTag("nav-account").performClick()
         compose.onNodeWithTag("open-settings").performClick()
         compose.waitUntil(5000) { model.quality.value == "lossless" }
         assertEquals(1, calls.count { it == "provider_status" })

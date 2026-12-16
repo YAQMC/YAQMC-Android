@@ -27,7 +27,7 @@ class NativeBrowseTest {
 
     @Test fun searchDebounceClearFourKindsAndEntityNavigation() {
         val model = installFake()
-        compose.onNodeWithTag("nav-search").performClick()
+        compose.onNodeWithTag("search-entry").performClick()
         compose.onNodeWithTag("search-input").performTextInput("Music")
         compose.waitUntil(5000) { model.page.value.page.tracks.isNotEmpty() }
         assertEquals(1, calls.count { it.first == "provider_search" })
@@ -82,7 +82,7 @@ class NativeBrowseTest {
 
     @Test fun imeCompositionWaitsForCommitBeforeSearching() {
         val model = installFake()
-        compose.onNodeWithTag("nav-search").performClick()
+        compose.onNodeWithTag("search-entry").performClick()
         compose.onNodeWithTag("search-input").performClick()
         lateinit var connection: android.view.inputmethod.InputConnection
         compose.runOnIdle {
@@ -116,7 +116,7 @@ class NativeBrowseTest {
         compose.onNode(hasText("Could not complete the action. Please retry.") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { model.navigate(NativeRoute("library"), root = true) }
-        compose.onNodeWithTag("open-account").performClick()
+        compose.onNodeWithTag("nav-account").performClick()
         compose.onNodeWithText("Super VIP · Active").assertIsDisplayed()
         compose.onNodeWithText("Additional benefits: Trial · Ad free").assertIsDisplayed()
         capture("batch2-membership-fixture")

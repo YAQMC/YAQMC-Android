@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -53,8 +54,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
@@ -100,7 +99,6 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
 ) {
     val context = LocalContext.current
     val preferences by model.preferences.collectAsStateWithLifecycle()
-    val account by model.account.collectAsStateWithLifecycle()
     val route by model.route.collectAsStateWithLifecycle()
     val selectedRoot by model.rootDestination.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
@@ -153,7 +151,6 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         }
     }
     val pluginContributions by model.plugins.contributions.collectAsStateWithLifecycle()
-    val pluginState by model.plugins.state.collectAsStateWithLifecycle()
     val colors = remember(preferences.appearance, dark, pluginContributions) { pluginColorScheme(nativeColorScheme(preferences.appearance, dark), pluginContributions) }
     LaunchedEffect(preferences, dark) { model.plugins.displayPreferences(preferences, dark) }
     val typography = remember(preferences.appearance.fontFamily) { nativeTypography(preferences.appearance.fontFamily) }
@@ -234,31 +231,35 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         if (!sharedPlayerBackdrop && listeningPage && destination.panelDepth == maxOf(fromDepth, toDepth)) {
             playerBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
         }
+        val topBarState = key(pageKey) { rememberTopAppBarState() }
+        val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topBarState)
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 if (!playingPage) {
-                TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = if (listeningPage) Color.Transparent else colors.background), title = {
-                    if (destination.kind == "search") SearchField(model, destination)
-                    else PageTitle(model, destination)
-                }, navigationIcon = {
+                val barColors = TopAppBarDefaults.topAppBarColors(containerColor = if (listeningPage) Color.Transparent else colors.background)
+                val navigationIcon: @Composable () -> Unit = {
                     if (destination.kind !in roots.map { it.first }) IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.native_back))
                     }
-                }, actions = {
-                    if (destination.kind in nativeRootDestinations && destination.kind != "search" && pluginState.providers.firstOrNull { it.text("providerId") == destination.providerId }?.optJSONObject("capabilities")?.optBoolean("account", true) != false) {
-                    val nickname = account.nickname.ifBlank { stringResource(R.string.native_guest) }
-                    val accountLabel = stringResource(R.string.native_open_account, nickname)
-                    IconButton(onClick = { model.navigate(NativeRoute("account", providerId = destination.providerId, profileId = destination.profileId)) }, modifier = Modifier.testTag("open-account").semantics { contentDescription = accountLabel }) {
-                        if (account.avatar.isNotBlank()) AsyncImage(account.avatar, null, Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-                        else Icon(Icons.Default.AccountCircle, null)
-                    }
-                    }
-                    if (destination.kind in nativeRootDestinations || destination.kind == "account") IconButton(onClick = { model.navigate(NativeRoute("settings")) }, modifier = Modifier.testTag("open-settings")) {
+                }
+                val barActions: @Composable RowScope.() -> Unit = {
+                    if (destination.kind == "account") IconButton(onClick = { model.navigate(NativeRoute("settings")) }, modifier = Modifier.testTag("open-settings")) {
                         Icon(Icons.Default.Settings, stringResource(R.string.native_settings))
                     }
-                })
+                }
+                when {
+                    destination.kind == "search" -> TopAppBar(colors = barColors, title = { SearchField(model, destination) }, navigationIcon = navigationIcon, actions = barActions)
+                    destination.kind in nativeBrowsingRoots -> TopAppBar(colors = barColors, title = { SearchEntry(model) }, navigationIcon = navigationIcon, actions = barActions)
+                    else -> MediumFlexibleTopAppBar(
+                        title = { PageTitle(model, destination) },
+                        navigationIcon = navigationIcon,
+                        actions = barActions,
+                        colors = barColors,
+                        scrollBehavior = topBarScroll,
+                    )
+                }
                 }
             },
             bottomBar = {
@@ -276,7 +277,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                 }
             },
         ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxSize().padding(padding).then(if (!playingPage && destination.kind != "search" && destination.kind !in nativeBrowsingRoots) Modifier.nestedScroll(topBarScroll.nestedScrollConnection) else Modifier)) {
                 if (wide && browsingPage) NavigationRail(Modifier.fillMaxHeight().pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
                     NavigationRailItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
                         icon = { NavIcon(kind, label) }, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false).testTag("nav-$kind"))
@@ -386,9 +387,29 @@ private fun PageTitle(model: NativeViewModel, route: NativeRoute) {
     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("page-title"))
 }
 
+@UnstableApi
+@Composable
+private fun SearchEntry(model: NativeViewModel) {
+    Row(
+        Modifier.fillMaxWidth().padding(end = 8.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable { model.search("") }
+            .testTag("search-entry")
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.native_search_music), style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 private fun NavIcon(kind: String, label: String) = Icon(when (kind) {
-    "home" -> Icons.Default.Home; "search" -> Icons.Default.Search; "library" -> Icons.Default.Favorite; else -> Icons.Default.Star
+    "home" -> Icons.Default.Home; "search" -> Icons.Default.Search; "library" -> Icons.Default.Favorite
+    "account" -> Icons.Default.Person; else -> Icons.Default.Star
 }, label)
 
 @Composable

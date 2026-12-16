@@ -292,7 +292,7 @@ class NativeCatalogStateTest {
         } }
         withModel(fake, waitForHome = false) { model ->
             await { model.page.value.loading }
-            main { model.selectRoot("search") }
+            main { model.selectRoot("account") }
             withTimeout(5000) { homeCancelled.await() }
             main { model.search("fixture") }
             await { model.page.value.loaded }
@@ -523,19 +523,23 @@ class NativeCatalogStateTest {
         withModel(fake) { model ->
             main { model.search("music", "album") }
             await { model.page.value.loaded }
+            assertEquals("home", model.rootDestination.value)
             main { model.navigate(NativeRoute("album", "selected")) }
             await { model.page.value.loaded }
-            main { model.selectRoot("library"); model.selectRoot("search") }
+            main { model.selectRoot("library"); model.selectRoot("home") }
             assertEquals(NativeRoute("album", "selected"), model.route.value)
-            assertEquals("search", model.rootDestination.value)
+            assertEquals("home", model.rootDestination.value)
             main { assertTrue(model.back()) }
+            assertEquals("search", model.route.value.kind)
             assertEquals("music", model.route.value.query)
             assertEquals("album", model.route.value.searchKind)
-            main { model.navigate(NativeRoute("album", "selected")); model.selectRoot("search") }
-            assertEquals(NativeRoute("search", query = "music", searchKind = "album"), model.route.value)
-            main { assertFalse(model.back()) }
-            main { model.selectRoot("search") }
             assertEquals(1, fake.calls.count { it.first == "provider_search" })
+            main { model.search("music", "song") }
+            assertEquals("song", model.route.value.searchKind)
+            main { assertTrue(model.back()) }
+            assertEquals("home", model.route.value.kind)
+            main { assertFalse(model.back()) }
+            assertEquals(2, fake.calls.count { it.first == "provider_search" })
         }
     }
 
@@ -612,7 +616,7 @@ class NativeCatalogStateTest {
             assertFalse(model.page.value.loadingMore)
             main { model.load(more = true) }
             await { model.page.value.page.tracks.size == 2 }
-            main { model.navigate(NativeRoute("library")); assertTrue(model.back()); model.load(more = true) }
+            main { model.selectRoot("library"); model.selectRoot("home"); model.load(more = true) }
             await { model.page.value.page.tracks.size == 3 }
             assertEquals(listOf(1, 2, 2, 3), pages)
             assertFalse(model.page.value.page.hasMore)

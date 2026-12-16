@@ -18,7 +18,7 @@ internal fun titleFor(kind: String): NativeText = NativeText(when (kind) {
     "search" -> R.string.native_search; "library" -> R.string.native_library
     "favorites" -> R.string.native_favorites; "account-playlists" -> R.string.native_my_playlists
     "recent" -> R.string.native_recent; "statistics" -> R.string.native_statistics
-    "settings" -> R.string.native_settings; "account" -> R.string.native_account_settings
+    "settings" -> R.string.native_settings; "account" -> R.string.native_mine
     "storage-settings" -> R.string.native_cache_breakdown; "appearance-settings" -> R.string.native_appearance
     "lyric-settings" -> R.string.native_lyric_settings; "lyric-presets" -> R.string.native_preset_title
     "diagnostics" -> R.string.native_diag_title; "issue-report" -> R.string.native_diag_report_issue
@@ -30,8 +30,9 @@ internal fun titleFor(kind: String): NativeText = NativeText(when (kind) {
     "queue" -> R.string.native_queue; else -> R.string.native_music
 })
 
-internal val nativeRootDestinations = listOf("home", "discover", "library", "search")
-internal val nativeUtilityDestinations = setOf("account", "settings", "storage-settings", "appearance-settings", "lyric-settings", "lyric-presets", "statistics", "diagnostics", "issue-report", "about", "plugins", "plugin-page", "plugin-store", "comments")
+internal val nativeRootDestinations = listOf("home", "discover", "library", "account")
+internal val nativeBrowsingRoots = setOf("home", "discover", "library")
+internal val nativeUtilityDestinations = setOf("settings", "storage-settings", "appearance-settings", "lyric-settings", "lyric-presets", "statistics", "diagnostics", "issue-report", "about", "plugins", "plugin-page", "plugin-store", "comments")
 internal fun selectedRoot(kind: String): String = when (kind) {
     "favorites", "account-playlists", "account-playlist", "recent", "statistics" -> "library"
     else -> kind

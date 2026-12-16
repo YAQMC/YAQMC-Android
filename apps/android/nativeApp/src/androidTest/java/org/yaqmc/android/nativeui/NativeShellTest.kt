@@ -219,8 +219,7 @@ class NativeShellTest {
         back()
         compose.runOnIdle { assertEquals("settings", model().route.value.kind) }
         back()
-        compose.runOnIdle { assertEquals("library", model().route.value.kind) }
-        compose.onNodeWithTag("nav-search").performClick()
+        compose.runOnIdle { assertEquals("account", model().route.value.kind) }
         back()
         compose.runOnIdle { assertEquals("home", model().route.value.kind) }
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -262,7 +261,10 @@ class NativeShellTest {
         }
     }
 
-    private fun openSettings() = compose.onNodeWithTag("open-settings").performClick()
+    private fun openSettings() {
+        compose.onNodeWithTag("nav-account").performClick()
+        compose.onNodeWithTag("open-settings").performClick()
+    }
     private fun readyPlayer(): PlayerState {
         val viewModel = compose.runOnIdle { model() }
         compose.waitUntil(15_000) { viewModel.player.value.revision >= 0 }

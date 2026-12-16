@@ -375,7 +375,16 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
 
     fun search(query: String, kind: String = _route.value.searchKind) {
         val next = NativeRoute("search", query = query.trim(), searchKind = kind, providerId = route.value.providerId, profileId = route.value.profileId)
-        if (next != _route.value) navigate(next, root = true)
+        if (next == _route.value) return
+        if (_route.value.kind == "search") {
+            // Replacing the query or category on the search page must not grow the back stack.
+            cancelPlaybackPreparation()
+            _route.value = next
+            pageNumber = 1
+            load()
+            return
+        }
+        navigate(next)
     }
 
     fun artistTab(tab: String) {
@@ -410,7 +419,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         if (refresh && _preparingPage.value) cancelPlaybackPreparation()
         pageJob?.cancel()
         val target = _route.value
-        if (target.kind in nativeUtilityDestinations || target.kind in setOf("library", "player", "queue")) return
+        if (target.kind in nativeUtilityDestinations || target.kind in setOf("account", "library", "player", "queue")) return
         if (target.usesQqHome && accountScope != (target.providerId to target.profileId)) pageCache.remove(target)
         val cached = if (!refresh && !more) pageCache[target] else null
         if (cached != null) {

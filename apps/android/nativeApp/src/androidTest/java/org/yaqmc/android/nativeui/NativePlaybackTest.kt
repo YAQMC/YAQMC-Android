@@ -412,8 +412,8 @@ class NativePlaybackTest {
 
     @Test fun browsingTransitionMovesOnlyThePageContent() {
         install("home", chinese = true)
-        val title = compose.onNodeWithTag("page-title")
-        val titleBounds = title.getUnclippedBoundsInRoot()
+        val searchBar = compose.onNodeWithTag("search-entry")
+        val searchBarBounds = searchBar.getUnclippedBoundsInRoot()
         val navigation = compose.onNodeWithTag("nav-library")
         val navigationBounds = navigation.getUnclippedBoundsInRoot()
         val destination = compose.onNodeWithTag("library-list")
@@ -423,12 +423,12 @@ class NativePlaybackTest {
             compose.mainClock.advanceTimeByFrame()
             compose.mainClock.advanceTimeBy(48)
             val movingTop = destination.getUnclippedBoundsInRoot().top
-            assertEquals(titleBounds.top, title.getUnclippedBoundsInRoot().top)
+            assertEquals(searchBarBounds.top, searchBar.getUnclippedBoundsInRoot().top)
             assertEquals(navigationBounds, navigation.getUnclippedBoundsInRoot())
             capture("library-page-entering")
             compose.mainClock.advanceTimeBy(300)
             assertTrue("The incoming content settles upward", movingTop > destination.getUnclippedBoundsInRoot().top)
-            title.assertTextEquals("媒体库")
+            compose.onNodeWithTag("nav-library").assertIsSelected()
             compose.onNodeWithText("我的歌单").assertIsDisplayed()
         } finally { compose.mainClock.autoAdvance = true }
     }
