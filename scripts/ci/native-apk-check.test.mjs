@@ -144,23 +144,30 @@ test('fails closed for a missing verification tool or failed signature command',
   );
 });
 
-test('development APKs use explicit separate identities', () => {
-  for (const variant of ['debug', 'benchmark']) {
-    const developmentBadging = badging
-      .replace("name='top.ltzu.yaqmc'", `name='top.ltzu.yaqmc.${variant}'`)
-      .replace("versionName='0.1.1'", `versionName='0.1.1-native-${variant}'`);
-    assertNativeApkContents({ badging: developmentBadging, files, variant, version });
-    assert.throws(
-      () =>
-        assertNativeApkContents({
-          badging: developmentBadging,
-          files,
-          variant: 'release',
-          version,
-        }),
-      /package|version/i,
-    );
-  }
+test('debug builds keep the release package with a distinct version label', () => {
+  const debugBadging = badging.replace("versionName='0.1.1'", "versionName='0.1.1-native-debug'");
+  const identity = assertNativeApkContents({
+    badging: debugBadging,
+    files,
+    variant: 'debug',
+    version,
+  });
+  assert.equal(identity.packageName, 'top.ltzu.yaqmc');
+  assert.throws(
+    () => assertNativeApkContents({ badging: debugBadging, files, variant: 'release', version }),
+    /version/i,
+  );
+});
+
+test('benchmark builds use a separate comparison identity', () => {
+  const benchmarkBadging = badging
+    .replace("name='top.ltzu.yaqmc'", "name='top.ltzu.yaqmc.benchmark'")
+    .replace("versionName='0.1.1'", "versionName='0.1.1-native-benchmark'");
+  assertNativeApkContents({ badging: benchmarkBadging, files, variant: 'benchmark', version });
+  assert.throws(
+    () => assertNativeApkContents({ badging: benchmarkBadging, files, variant: 'debug', version }),
+    /package/i,
+  );
 });
 
 test('release export rejects a valid signature from a different key', () => {

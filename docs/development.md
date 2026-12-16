@@ -89,7 +89,7 @@
 ./gradlew :nativeApp:assembleDebug
 ```
 
-Windows PowerShell 使用 `./gradlew.bat`。输出为 `nativeApp/build/outputs/apk/debug/nativeApp-debug.apk`，包名 `top.ltzu.yaqmc.debug`，使用 Android SDK 的本机调试签名，可以与发布版并装。
+Windows PowerShell 使用 `./gradlew.bat`。输出为 `nativeApp/build/outputs/apk/debug/nativeApp-debug.apk`，包名 `top.ltzu.yaqmc`，使用 Android SDK 的本机调试签名；由于与正式版签名不同，不能直接覆盖已安装的正式版。
 
 Gradle 从根目录 `package.json` 读取版本，从 Git 读取源码提交，并自动调用 cargo-ndk 构建、打包当前 ABI 的 Rust Core。只改 Kotlin 时复用未变化的 Core；执行 Clean 后会重新编译。Studio 构建不依赖 npm，也无需手动复制 `.so`。
 

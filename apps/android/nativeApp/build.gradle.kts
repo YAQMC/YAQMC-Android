@@ -90,9 +90,8 @@ android {
   }
   buildTypes {
     debug {
-      applicationIdSuffix = ".debug"
       versionNameSuffix = "-native-debug"
-      manifestPlaceholders["appLabel"] = "YAQMC-Android Debug"
+      manifestPlaceholders["appLabel"] = "@string/app_name"
     }
     release {
       isMinifyEnabled = true

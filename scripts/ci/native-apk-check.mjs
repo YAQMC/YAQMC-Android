@@ -26,7 +26,7 @@ export function assertNativeApkContents({ badging, files, variant, version }) {
   if (!ALLOWED_VARIANTS.has(variant)) throw new Error('Unsupported native APK variant');
   const actual = parseNativeApkBadging(badging);
   const expectedName = version.versionName + (variant === 'release' ? '' : '-native-' + variant);
-  const expectedPackage = PACKAGE_NAME + (variant === 'release' ? '' : '.' + variant);
+  const expectedPackage = variant === 'benchmark' ? PACKAGE_NAME + '.benchmark' : PACKAGE_NAME;
   if (actual.packageName !== expectedPackage) {
     throw new Error('Native APK package mismatch: ' + actual.packageName);
   }
