@@ -97,24 +97,26 @@ class ExoAudioBackend(context: Context) {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
-        // Enable Media3 Audio Offload (allows DSP hardware offloading and deep sleep scheduling on Android)
-        val offloadPreferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
-            .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
-            .setIsGaplessSupportRequired(false)
-            .setIsSpeedChangeSupportRequired(false)
-            .build()
+        // ExoPlayer only allows its configuration to be touched on its application (main) looper.
+        mainHandler.post {
+            // Enable Media3 Audio Offload (allows DSP hardware offloading and deep sleep scheduling on Android)
+            val offloadPreferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+                .setIsGaplessSupportRequired(false)
+                .setIsSpeedChangeSupportRequired(false)
+                .build()
 
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-            .buildUpon()
-            .setAudioOffloadPreferences(offloadPreferences)
-            .build()
+            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                .buildUpon()
+                .setAudioOffloadPreferences(offloadPreferences)
+                .build()
 
-        exoPlayer.addAudioOffloadListener(object : ExoPlayer.AudioOffloadListener {
-            override fun onSleepingForOffloadChanged(isSleepingForOffload: Boolean) {
-                // ExoPlayer playback thread sleeping state changed
-            }
-        })
-
+            exoPlayer.addAudioOffloadListener(object : ExoPlayer.AudioOffloadListener {
+                override fun onSleepingForOffloadChanged(isSleepingForOffload: Boolean) {
+                    // ExoPlayer playback thread sleeping state changed
+                }
+            })
+        }
     }
 
     /**

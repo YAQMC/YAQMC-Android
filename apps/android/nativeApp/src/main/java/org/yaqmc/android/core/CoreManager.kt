@@ -2,12 +2,15 @@ package org.yaqmc.android.core
 
 import android.content.Context
 import androidx.annotation.Keep
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /** Process-wide bridge to the Rust Core. JSON stays opaque to the Android host. */
+@OptIn(UnstableApi::class)
 object CoreManager {
     interface Callback {
         fun onCoreResponse(id: Long, json: String)
