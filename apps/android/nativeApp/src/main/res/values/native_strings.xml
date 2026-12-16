@@ -512,4 +512,6 @@
     <string name="native_stats_official_empty_tracks">No tracks</string>
     <string name="native_previous_page">Previous page</string>
     <string name="native_next_page">Next page</string>
+    <string name="native_expand">Expand</string>
+    <string name="native_collapse">Collapse</string>
 </resources>

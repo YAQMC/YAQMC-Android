@@ -105,13 +105,22 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
             if (homeArtworkViewport == null) Modifier else Modifier.onGloballyPositioned { homeArtworkViewport.coordinates = it },
         )
         LazyColumn(listModifier, state = list, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (route.kind !in nativeRootDestinations && subtitle.isNotBlank()) item { Text(subtitle, style = MaterialTheme.typography.bodyMedium) }
             if (accountPage && !account.authenticated) item { AccountLibraryNotice(account, model) }
             if (accountPage && account.authenticated && !account.canRead(route.kind)) item { Text(stringResource(R.string.native_not_supported)) }
-            if (page.artwork.isNotBlank()) item { Artwork(page.artwork, Modifier.size(180.dp), homeArtworkViewport) }
-            if (page.links.isNotEmpty()) item { EntityLinks(page.links, model) }
-            if (page.metadata.isNotEmpty()) item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { page.metadata.forEach { Text(it.resolve(), style = MaterialTheme.typography.bodyMedium) } } }
+            val detailPage = route.kind !in nativeRootDestinations && route.kind != "search"
+            if (page.artwork.isNotBlank() || page.metadata.isNotEmpty() || page.links.isNotEmpty()) item("detail-header") {
+                if (page.metadata.isEmpty() && page.links.isEmpty()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Artwork(page.artwork, Modifier.size(148.dp), homeArtworkViewport)
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (page.artwork.isNotBlank()) Artwork(page.artwork, Modifier.size(132.dp), homeArtworkViewport)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        page.metadata.forEach { Text(it.resolve(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (page.links.isNotEmpty()) EntityLinks(page.links, model)
+                    }
+                }
+            }
             if (route.kind in setOf("playlist", "account-playlist")) item { PlaylistActions(model, route, page) }
+            if (detailPage && subtitle.isNotBlank()) item { ExpandableDescription(subtitle) }
             if (visibleTabs.isNotEmpty()) item {
                 LazyRow(Modifier.testTag("catalog-tabs"), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(visibleTabs, key = { it.id }) { tab ->
                     NativeToggleButton(activeTab == tab.id, { if (route.kind == "discover") model.selectDiscoverTab(tab.id) else model.artistTab(tab.id) },
@@ -274,6 +283,20 @@ internal fun EntityLinks(links: List<EntityLink>, model: NativeViewModel, compac
             style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
     } }
+}
+
+@Composable
+private fun ExpandableDescription(text: String) {
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    var overflowing by remember(text) { mutableStateOf(false) }
+    Column {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow) overflowing = true })
+        if (overflowing || expanded) NativeTextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("detail-description-toggle")) {
+            Text(stringResource(if (expanded) R.string.native_collapse else R.string.native_expand))
+        }
+    }
 }
 
 @Composable

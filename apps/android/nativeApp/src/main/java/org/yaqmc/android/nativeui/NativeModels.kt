@@ -111,11 +111,7 @@ internal object NativeModels {
             ?: NativeText(R.string.native_radar)
         sections += FeedSection(radarHeading, tracks = tracks(value.optJSONArray("radarSongs")), continuation = "radar", layoutKey = "radar")
         sections += FeedSection(NativeText(R.string.native_recommended_playlists), cards(value.optJSONArray("recommendedSonglists"), "playlist"), layoutKey = "recommended-playlists")
-        sections += FeedSection(NativeText(R.string.native_made_for_you), cards(value.optJSONArray("madeForYou"), "playlist"))
         sections += FeedSection(NativeText(R.string.native_new_albums), cards(value.optJSONArray("newReleases"), "album"))
-        sections += FeedSection(NativeText(R.string.native_recent), value.optJSONArray("recentlyPlayed").objects().mapNotNull {
-            collection -> collection.optJSONObject("item")?.let { item -> CatalogItem(collection.text("type"), item) }
-        })
         return CatalogPage(titleFor("home"), NativeText(R.string.native_home_subtitle), sections = sections.filter { it.cards.isNotEmpty() || it.tracks.isNotEmpty() })
     }
 
