@@ -1,6 +1,6 @@
 [package]
 name = "yaqmc-android"
-version = "0.1.1"
+version = "0.2.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
@@ -12,10 +12,11 @@ crate-type = ["cdylib"]
 [dependencies]
 jni = "0.22.4"
 ndk-context = "0.1.1"
-rustls-platform-verifier = "0.7"
-rustls = { version = "0.23.43", default-features = false, features = ["aws_lc_rs"] }
+rustls-platform-verifier = "0.7.1"
+rustls = { version = "0.23.45", default-features = false, features = ["aws_lc_rs"] }
 serde_json = "1"
 tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
-yaqmc-core = { path = "../yaqmc-core", default-features = false, features = ["plugins"] }
-yaqmc-protocol = { path = "../yaqmc-protocol" }
+# Shared Core/Provider crates live in YAQMC/YAQMC and are pinned per release.
+yaqmc-core = { git = "https://github.com/YAQMC/YAQMC.git", rev = "460020d5044c064e077e18936a08317265399cba", default-features = false, features = ["plugins", "protected-hls"] }
+yaqmc-protocol = { git = "https://github.com/YAQMC/YAQMC.git", rev = "460020d5044c064e077e18936a08317265399cba" }

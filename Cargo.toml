@@ -1,10 +1,6 @@
 [workspace]
 members = [
-    "crates/yaqmc-core",
     "crates/yaqmc-android",
-    "crates/yaqmc-protocol",
-    "crates/yaqmc-provider-api",
-    "crates/yaqmc-provider-qqmusic",
 ]
 resolver = "2"
 

@@ -14,8 +14,6 @@
     "android:check": "node scripts/run-android-gradle.mjs :nativeApp:testDebugUnitTest :nativeApp:lintDebug",
     "docs:check": "node scripts/check-public-docs.mjs",
     "test": "node --test scripts/ci/*.test.mjs",
-    "contracts:update": "node scripts/update-contract-fixtures.mjs",
-    "contracts:check": "node scripts/update-contract-fixtures.mjs --check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "provenance:report": "node scripts/validate-provenance-ledger.mjs",
