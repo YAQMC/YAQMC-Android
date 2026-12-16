@@ -238,6 +238,7 @@ class NativeShellTest {
             nativeRootDestinations.forEach { compose.onNodeWithTag("nav-$it").assertIsDisplayed() }
             capture("batch1-en-wide")
             openSettings()
+            compose.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-appearance"))
             compose.onNodeWithTag("settings-appearance").performClick()
             compose.onNodeWithTag("settings-theme").performClick()
             compose.onNodeWithTag("theme-system").performClick()

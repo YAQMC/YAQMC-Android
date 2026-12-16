@@ -3,7 +3,6 @@ package org.yaqmc.android.nativeui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
@@ -49,8 +48,9 @@ internal fun Library(model: NativeViewModel) {
         if (plugins.providers.any { !it.optBoolean("isDefault") }) item {
             Column {
                 plugins.providers.forEach { provider ->
-                    ListItem(headlineContent = { Text(provider.text("displayName", provider.text("providerId"))) },
-                        modifier = Modifier.fillMaxWidth().testTag("provider-${provider.text("providerId")}").clickable(enabled = provider.optBoolean("available")) { model.selectProvider(provider.text("providerId")) })
+                    ListItem(
+                        modifier = Modifier.fillMaxWidth().testTag("provider-${provider.text("providerId")}").clickable(enabled = provider.optBoolean("available")) { model.selectProvider(provider.text("providerId")) },
+                    ) { Text(provider.text("displayName", provider.text("providerId"))) }
                 }
             }
         }
@@ -66,7 +66,7 @@ internal fun Library(model: NativeViewModel) {
 @Composable
 private fun LibraryCollection(title: String, modifier: Modifier, featured: Boolean, open: () -> Unit, icon: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = open, modifier = modifier.heightIn(min = 148.dp), shape = RoundedCornerShape(20.dp),
+    Surface(onClick = open, modifier = modifier.heightIn(min = 148.dp), shape = MaterialTheme.shapes.largeIncreased,
         color = if (featured) colors.primary else colors.primary.copy(alpha = 0.10f),
         contentColor = if (featured) colors.onPrimary else colors.onSurface) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -79,7 +79,7 @@ private fun LibraryCollection(title: String, modifier: Modifier, featured: Boole
 
 @Composable
 private fun LibraryAction(title: String, icon: Int, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = open)
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = open)
         .heightIn(min = 68.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(title, Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)

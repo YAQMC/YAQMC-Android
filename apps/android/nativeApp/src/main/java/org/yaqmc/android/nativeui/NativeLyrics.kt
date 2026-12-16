@@ -146,7 +146,7 @@ internal fun LyricList(
                 }
             }
         }
-        if (!following && lyrics.synchronized) FilledTonalButton(onClick = { following = true },
+        if (!following && lyrics.synchronized) NativeFilledTonalButton(onClick = { following = true },
             modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).testTag("lyrics-follow")) { Text(stringResource(R.string.native_lyrics_follow)) }
     }
 }

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.clickable
@@ -40,12 +42,13 @@ internal fun Settings(model: NativeViewModel) {
         item { SettingsSection(stringResource(R.string.native_settings_playback)) }
         item { NativeSettingRow(stringResource(R.string.native_default_quality), stringResource(NativePlayback.qualityLabel(quality)), "settings-quality", !qualityBusy) { qualityDialog = true } }
         item {
-            ListItem(headlineContent = { Text(stringResource(R.string.native_allow_concurrent_playback)) },
+            ListItem(
                 supportingContent = { Text(stringResource(R.string.native_allow_concurrent_playback_summary)) },
                 trailingContent = { Switch(checked = preferences.allowConcurrentPlayback, onCheckedChange = null) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
                 modifier = Modifier.fillMaxWidth().testTag("settings-concurrent-playback")
-                    .toggleable(preferences.allowConcurrentPlayback, role = Role.Switch, onValueChange = model::setAllowConcurrentPlayback))
+                    .toggleable(preferences.allowConcurrentPlayback, role = Role.Switch, onValueChange = model::setAllowConcurrentPlayback),
+            ) { Text(stringResource(R.string.native_allow_concurrent_playback)) }
         }
         item { NativeSettingRow(stringResource(R.string.native_lyric_settings), tag = "settings-lyrics") { model.navigate(NativeRoute("lyric-settings")) } }
         item { SettingsSection(stringResource(R.string.native_settings_personalization)) }
@@ -64,7 +67,7 @@ internal fun Settings(model: NativeViewModel) {
         "language", { languageDialog = false }, model::setLanguage)
     if (qualityDialog) NativeAlertDialog(onDismissRequest = { qualityDialog = false }, title = { Text(stringResource(R.string.native_default_quality)) },
         text = { Column { QualityChoices(quality, null) { qualityDialog = false; model.changeQuality(it) } } },
-        confirmButton = { TextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
+        confirmButton = { NativeTextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @Composable
@@ -75,10 +78,12 @@ private fun SettingsSection(title: String) {
 
 @Composable
 internal fun NativeSettingRow(title: String, summary: String = "", tag: String = "", enabled: Boolean = true, click: () -> Unit) {
-    ListItem(headlineContent = { Text(title) }, supportingContent = if (summary.isBlank()) null else ({ Text(summary) }),
+    ListItem(
+        supportingContent = if (summary.isBlank()) null else ({ Text(summary) }),
         trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-        modifier = Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, onClick = click))
+        modifier = Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, onClick = click),
+    ) { Text(title) }
 }
 
 @Composable
@@ -98,7 +103,7 @@ internal fun NativeChoiceDialog(title: String, current: String, choices: List<Pa
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
+    }, confirmButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @UnstableApi
@@ -110,7 +115,7 @@ internal fun StorageSettings(model: NativeViewModel) {
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { model.cacheStats() }
     LazyColumn(Modifier.fillMaxSize().testTag("storage-settings"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (error) item { Text(stringResource(R.string.native_load_failed), color = MaterialTheme.colorScheme.error) }
         if (cache == null && !error) item { Text(stringResource(R.string.native_cache_loading)) }
         cache?.let { details ->
@@ -123,8 +128,8 @@ internal fun StorageSettings(model: NativeViewModel) {
             item { Text(stringResource(R.string.native_cache_limits, readableBytes(details.mediaLimitBytes), readableBytes(details.artworkLimitBytes)), style = MaterialTheme.typography.bodySmall) }
         }
         item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { model.cacheStats() }, enabled = !busy) { Text(stringResource(R.string.native_refresh)) }
-            TextButton(onClick = { confirmClear = true }, enabled = !busy) { Text(stringResource(R.string.native_clear_cache)) }
+            NativeOutlinedButton(onClick = { model.cacheStats() }, enabled = !busy) { Text(stringResource(R.string.native_refresh)) }
+            NativeTextButton(onClick = { confirmClear = true }, enabled = !busy) { Text(stringResource(R.string.native_clear_cache)) }
         } }
     }
     if (confirmClear) Confirm(stringResource(R.string.native_confirm_clear_cache), { confirmClear = false }) { model.cacheStats(clear = true) }

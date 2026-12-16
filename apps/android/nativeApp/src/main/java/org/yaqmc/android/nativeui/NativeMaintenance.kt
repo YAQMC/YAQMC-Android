@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import android.content.ClipData
@@ -22,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.yaqmc.android.BuildConfig
 import androidx.media3.common.util.UnstableApi
@@ -105,12 +108,12 @@ internal fun NativeDiagnostics(model: NativeViewModel) {
     LaunchedEffect(Unit) { model.loadDiagnostics() }
     LazyColumn(Modifier.fillMaxSize().testTag("diagnostics-list"),
         contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (state.loading || state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (state.loading || state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (state.error) item { Column {
             Text(stringResource(R.string.native_load_failed), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = model::loadDiagnostics, enabled = idle) { Text(stringResource(R.string.native_refresh)) }
+            NativeTextButton(onClick = model::loadDiagnostics, enabled = idle) { Text(stringResource(R.string.native_refresh)) }
         } }
-        item { Button(onClick = { model.navigate(NativeRoute("issue-report")) }) {
+        item { NativeButton(onClick = { model.navigate(NativeRoute("issue-report")) }) {
             Text(stringResource(R.string.native_diag_report_issue))
         } }
         item { DiagnosticUploadControls(upload, idle, onOpen = { confirmUpload = true }, onRetry = model::retryDiagnosticBundle) }
@@ -120,15 +123,14 @@ internal fun NativeDiagnostics(model: NativeViewModel) {
         } }
         item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NativeLogDetail.entries.forEach { detail ->
-                FilterChip(state.logLevel == detail.key, onClick = { model.setDiagnosticsLevel(detail.key) },
-                    label = { Text(stringResource(detail.label)) }, enabled = idle,
-                    modifier = Modifier.testTag("diagnostics-level-" + detail.key))
+                NativeToggleButton(checked = state.logLevel == detail.key, onCheckedChange = { model.setDiagnosticsLevel(detail.key) },
+                    enabled = idle, modifier = Modifier.testTag("diagnostics-level-" + detail.key)) { Text(stringResource(detail.label)) }
             }
         } }
-        item { OutlinedButton(onClick = { model.shareDiagnosticBundle(context) }, enabled = idle) {
+        item { NativeOutlinedButton(onClick = { model.shareDiagnosticBundle(context) }, enabled = idle) {
             Text(stringResource(R.string.native_diag_export))
         } }
-        item { OutlinedButton(onClick = { confirmClear = true }, enabled = idle) {
+        item { NativeOutlinedButton(onClick = { confirmClear = true }, enabled = idle) {
             Text(stringResource(R.string.native_diag_clear_logs))
         } }
         item { Text(stringResource(R.string.native_diag_recent_errors), style = MaterialTheme.typography.titleMedium) }
@@ -168,7 +170,7 @@ internal fun NativeAbout(model: NativeViewModel) {
         item { Text(stringResource(R.string.native_about_build, BuildConfig.YAQMC_BUILD_COMMIT.take(12))) }
         item { Text(stringResource(R.string.native_about_platform, Build.VERSION.RELEASE,
             Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.firstOrNull() ?: "-")) }
-        if (update.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (update.loading) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (update.checked) item {
             val result = when {
                 update.error -> stringResource(R.string.native_update_failed)
@@ -177,16 +179,16 @@ internal fun NativeAbout(model: NativeViewModel) {
             }
             Text(result, modifier = Modifier.testTag("update-status"))
         }
-        item { OutlinedButton(onClick = model::checkForUpdates, enabled = !update.loading) {
+        item { NativeOutlinedButton(onClick = model::checkForUpdates, enabled = !update.loading) {
             Text(stringResource(R.string.native_update_check))
         } }
         if (update.releaseUrl.isNotBlank()) item {
-            Button(onClick = { model.openProjectLink(context, update.releaseUrl) }) {
+            NativeButton(onClick = { model.openProjectLink(context, update.releaseUrl) }) {
                 Text(stringResource(R.string.native_update_open_release))
             }
             if (update.notes.isNotBlank()) Text(update.notes, style = MaterialTheme.typography.bodySmall)
         }
-        item { TextButton(onClick = {
+        item { NativeTextButton(onClick = {
             model.openProjectLink(context, "https://github.com/YAQMC/YAQMC-Android")
         }) { Text(stringResource(R.string.native_about_repository)) } }
     }
@@ -211,7 +213,7 @@ private fun FeedbackLogLevel(model: NativeViewModel) {
     val idle = !diagnostics.loading && !diagnostics.busy
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = idle, modifier = Modifier.testTag("feedback-log-level")) {
+        NativeOutlinedButton(onClick = { expanded = true }, enabled = idle, modifier = Modifier.testTag("feedback-log-level")) {
             Text(stringResource(R.string.native_issue_log_detail, stringResource(selected.label)))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -245,24 +247,23 @@ internal fun NativeIssueReport(model: NativeViewModel) {
         "other" to R.string.native_issue_other)
     LazyColumn(Modifier.fillMaxSize().testTag("issue-report-list"),
         contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { TextButton(onClick = { model.openProjectLink(context, FEEDBACK_URL) }) {
+        item { NativeTextButton(onClick = { model.openProjectLink(context, FEEDBACK_URL) }) {
             Text(stringResource(R.string.native_issue_site_direct))
         } }
         item { FeedbackLogLevel(model) }
         item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             categoryLabels.forEach { (value, label) ->
-                FilterChip(selected = category == value, onClick = { category = value },
-                    label = { Text(stringResource(label)) })
+                NativeToggleButton(checked = category == value, onCheckedChange = { category = value }) { Text(stringResource(label)) }
             }
         } }
         item { OutlinedTextField(summary, { summary = it }, Modifier.fillMaxWidth(),
             singleLine = true, label = { Text(stringResource(R.string.native_issue_summary)) }) }
         item { OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(),
             minLines = 4, maxLines = 8, label = { Text(stringResource(R.string.native_issue_description)) }) }
-        if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (state.error) item { Text(stringResource(R.string.native_issue_failed),
             color = MaterialTheme.colorScheme.error) }
-        item { OutlinedButton(
+        item { NativeOutlinedButton(
             onClick = { model.previewIssue(category, summary, description) },
             enabled = summary.isNotBlank() && !state.busy) {
             Text(stringResource(R.string.native_issue_preview))
@@ -273,13 +274,13 @@ internal fun NativeIssueReport(model: NativeViewModel) {
             item { Text(preview.title, style = MaterialTheme.typography.titleMedium) }
             item { Text(preview.body, style = MaterialTheme.typography.bodySmall) }
             item { Text(stringResource(R.string.native_issue_site_hint), style = MaterialTheme.typography.bodyMedium) }
-            item { Button(onClick = { model.copyIssueReport(context, openWebsite = true) }, enabled = !state.busy) {
+            item { NativeButton(onClick = { model.copyIssueReport(context, openWebsite = true) }, enabled = !state.busy) {
                 Text(stringResource(R.string.native_issue_open_site))
             } }
-            item { OutlinedButton(onClick = { model.copyIssueReport(context) }, enabled = !state.busy) {
+            item { NativeOutlinedButton(onClick = { model.copyIssueReport(context) }, enabled = !state.busy) {
                 Text(stringResource(R.string.native_issue_copy))
             } }
-            item { TextButton(onClick = { model.openIssuePreview(context) }, enabled = !state.busy) {
+            item { NativeTextButton(onClick = { model.openIssuePreview(context) }, enabled = !state.busy) {
                 Text(stringResource(if (preview.tooLong) R.string.native_issue_copy_github else R.string.native_issue_open))
             } }
         }
@@ -293,21 +294,23 @@ internal fun NativeIssueReport(model: NativeViewModel) {
 @Composable
 private fun DiagnosticUploadControls(state: NativeDiagnosticUploadState, enabled: Boolean, onOpen: () -> Unit, onRetry: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onOpen, enabled = enabled, modifier = Modifier.testTag("diagnostics-submit")) {
+        NativeOutlinedButton(onClick = onOpen, enabled = enabled, modifier = Modifier.testTag("diagnostics-submit")) {
             Text(stringResource(R.string.native_diag_upload))
         }
         if (state.preparing) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(48.dp)) }
             Text(stringResource(R.string.native_diag_upload_preparing))
         }
         state.progress?.let { progress ->
-            LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                LoadingIndicator(progress = { progress / 100f }, modifier = Modifier.size(48.dp))
+            }
             Text(if (progress == 100) stringResource(R.string.native_diag_upload_waiting)
                 else stringResource(R.string.native_diag_upload_sending, progress))
         }
         state.error?.let {
             Text(stringResource(it), color = MaterialTheme.colorScheme.error)
-            if (state.canRetry) TextButton(onClick = onRetry, enabled = enabled, modifier = Modifier.testTag("diagnostics-submit-retry")) {
+            if (state.canRetry) NativeTextButton(onClick = onRetry, enabled = enabled, modifier = Modifier.testTag("diagnostics-submit-retry")) {
                 Text(stringResource(R.string.native_retry))
             }
         }
@@ -342,14 +345,15 @@ private fun ConfirmDiagnosticUpload(initialDescription: String, close: () -> Uni
             }
         },
         confirmButton = {
-            Button(onClick = { submit(description); close() }, enabled = !tooLong, modifier = Modifier.testTag("diagnostics-submit-confirm")) {
+            NativeButton(onClick = { submit(description); close() }, enabled = !tooLong, modifier = Modifier.testTag("diagnostics-submit-confirm")) {
                 Text(stringResource(R.string.native_diag_upload_confirm))
             }
         },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } },
+        dismissButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } },
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NativeStartupFailure(app: YaqmcApplication, retry: () -> Unit) {
     val base = LocalContext.current
@@ -363,18 +367,19 @@ internal fun NativeStartupFailure(app: YaqmcApplication, retry: () -> Unit) {
             value = "YAQMC ${BuildConfig.VERSION_NAME} · ${BuildConfig.YAQMC_BUILD_COMMIT}\n\n${androidSupportText(details)}"
         }
         var status by remember { mutableStateOf<Int?>(null) }
-        MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+        MaterialExpressiveTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
+            motionScheme = MotionScheme.expressive()) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(stringResource(R.string.native_startup_failure_title), style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.native_startup_failure_hint))
                     report?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    Button(onClick = retry) { Text(stringResource(R.string.native_retry)) }
-                    OutlinedButton(onClick = {
+                    NativeButton(onClick = retry) { Text(stringResource(R.string.native_retry)) }
+                    NativeOutlinedButton(onClick = {
                         report?.let { status = copyFeedbackReport(context, it, openWebsite = true) }
                     }, enabled = report != null) { Text(stringResource(R.string.native_issue_open_site)) }
-                    TextButton(onClick = {
+                    NativeTextButton(onClick = {
                         report?.let { status = copyFeedbackReport(context, it, openWebsite = false) }
                     }, enabled = report != null) { Text(stringResource(R.string.native_issue_copy)) }
                     status?.let { Text(stringResource(it)) }

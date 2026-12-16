@@ -1,9 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -17,10 +18,13 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
@@ -85,10 +89,12 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
     Column(Modifier.fillMaxSize()) {
         if (route.kind == "search" && route.query.isNotBlank()) LazyRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("song", "artist", "album", "playlist")) { kind ->
-                FilterChip(route.searchKind == kind, { model.search(route.query, kind) }, label = { Text(titleFor(kind).resolve()) }, modifier = Modifier.testTag("search-kind-$kind"))
+                NativeToggleButton(route.searchKind == kind, { model.search(route.query, kind) }, modifier = Modifier.testTag("search-kind-$kind")) { Text(titleFor(kind).resolve()) }
             }
         }
-        if (state.loading && !state.loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.loading && !state.loaded) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+            LoadingIndicator(Modifier.size(48.dp))
+        }
         PullToRefreshBox(isRefreshing = state.loading && state.loaded, onRefresh = { model.load(refresh = true) }, modifier = Modifier.weight(1f).fillMaxWidth()) {
         val listModifier = Modifier.fillMaxSize().testTag("catalog-list").then(
             if (homeArtworkViewport == null) Modifier else Modifier.onGloballyPositioned { homeArtworkViewport.coordinates = it },
@@ -103,30 +109,43 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
             if (route.kind in setOf("playlist", "account-playlist")) item { PlaylistActions(model, route, page) }
             if (page.tabs.isNotEmpty()) item {
                 LazyRow(Modifier.testTag("catalog-tabs"), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(page.tabs, key = { it.id }) { tab ->
-                    FilterChip(activeTab == tab.id, { if (route.kind == "discover") model.selectDiscoverTab(tab.id) else model.artistTab(tab.id) },
-                        label = { Text(tab.title.resolve()) }, modifier = Modifier.testTag("catalog-tab-${tab.id}"))
+                    NativeToggleButton(activeTab == tab.id, { if (route.kind == "discover") model.selectDiscoverTab(tab.id) else model.artistTab(tab.id) },
+                        modifier = Modifier.testTag("catalog-tab-${tab.id}")) { Text(tab.title.resolve()) }
                 } }
             }
             val visibleTracks = sections.flatMap { it.tracks }
             if (visibleTracks.isNotEmpty() && route.kind != "home") item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { model.playPage(visibleTracks, shuffle = false) }, enabled = !preparingPlayback, modifier = Modifier.testTag("catalog-play-all")) { Text(stringResource(R.string.native_play_all)) }
-                    OutlinedButton(onClick = { model.playPage(visibleTracks, shuffle = true) }, enabled = !preparingPlayback, modifier = Modifier.testTag("catalog-shuffle")) { Text(stringResource(R.string.native_shuffle)) }
-                    OutlinedButton(onClick = { model.addTracks(visibleTracks) }) { Text(stringResource(R.string.native_add_queue)) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    SplitButtonLayout(
+                        leadingButton = {
+                            SplitButtonDefaults.LeadingButton(onClick = { model.playPage(visibleTracks, shuffle = false) }, enabled = !preparingPlayback,
+                                modifier = Modifier.testTag("catalog-play-all")) { Text(stringResource(R.string.native_play_all)) }
+                        },
+                        trailingButton = {
+                            SplitButtonDefaults.TrailingButton(
+                                onClick = { model.playPage(visibleTracks, shuffle = true) },
+                                enabled = !preparingPlayback,
+                                colors = ButtonDefaults.filledTonalButtonColors(),
+                                elevation = ButtonDefaults.filledTonalButtonElevation(),
+                                modifier = Modifier.testTag("catalog-shuffle"),
+                            ) { Text(stringResource(R.string.native_shuffle)) }
+                        },
+                    )
+                    NativeOutlinedButton(onClick = { model.addTracks(visibleTracks) }) { Text(stringResource(R.string.native_add_queue)) }
                 }
-                if (preparingPlayback) TextButton(onClick = model::cancelPlaybackPreparation) { Text(stringResource(R.string.native_cancel)) }
+                if (preparingPlayback) NativeTextButton(onClick = model::cancelPlaybackPreparation) { Text(stringResource(R.string.native_cancel)) }
                 failedPlayback?.let { (shuffle, error) -> ErrorRetry(error, { model.playPage(visibleTracks, shuffle) }) }
             }
             state.error?.let { error -> item { ErrorRetry(error, { model.load(refresh = true) }) } }
             if (page.stale) item {
                 Text(stringResource(R.string.native_stale), color = MaterialTheme.colorScheme.tertiary)
-                TextButton(onClick = { model.load(refresh = true) }) { Text(stringResource(R.string.native_refresh)) }
+                NativeTextButton(onClick = { model.load(refresh = true) }) { Text(stringResource(R.string.native_refresh)) }
             }
             sections.forEachIndexed { sectionIndex, section ->
                 if (route.kind != "search" && (activeTab.isBlank() || section.tab != activeTab || section.continuation != null)) item("heading-$sectionIndex") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(section.title.resolve(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        if (section.continuation != null && section.tracks.isNotEmpty()) TextButton(
+                        if (section.continuation != null && section.tracks.isNotEmpty()) NativeTextButton(
                             onClick = { model.play(section.tracks, continuation = section.continuation) }, enabled = catalogActionsEnabled,
                         ) { Text(stringResource(R.string.native_play)) }
                     }
@@ -148,14 +167,21 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
                     TrackRow(track, model, share, homeArtworkViewport, enabled = catalogActionsEnabled, play = { model.playTrack(section.tracks, track, section.continuation) })
                 }
             }
-            if (!state.loading && state.error == null && sections.all { it.cards.isEmpty() && it.tracks.isEmpty() } && (!accountPage || account.authenticated)) item { Text(stringResource(if (route.kind == "search" && route.query.isBlank()) R.string.native_enter_query else R.string.native_empty)) }
+            if (!state.loading && state.error == null && sections.all { it.cards.isEmpty() && it.tracks.isEmpty() } && (!accountPage || account.authenticated)) item {
+                Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(64.dp).clip(MaterialShapes.Cookie4Sided.toShape()).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                        Text("♫", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Text(stringResource(if (route.kind == "search" && route.query.isBlank()) R.string.native_enter_query else R.string.native_empty))
+                }
+            }
             if (page.hasMore && state.loaded && state.error == null) item("pagination") {
                 if (state.moreError != null) ErrorRetry(state.moreError!!, { model.load(more = true) })
                 else {
-                    if (state.loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (state.loadingMore) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                     else {
                         LaunchedEffect(route, page.cursor, sections.sumOf { it.cards.size + it.tracks.size }) { model.load(more = true) }
-                        TextButton(onClick = { model.load(more = true) }) { Text(stringResource(R.string.native_load_more)) }
+                        NativeTextButton(onClick = { model.load(more = true) }) { Text(stringResource(R.string.native_load_more)) }
                     }
                 }
             }
@@ -179,7 +205,7 @@ internal fun SearchField(model: NativeViewModel, route: NativeRoute) {
         }
     }
         TextField(input, { input = it }, Modifier.fillMaxWidth().padding(end = 8.dp).focusRequester(focus).testTag("search-input"),
-            placeholder = { Text(stringResource(R.string.native_search_music)) }, singleLine = true, shape = RoundedCornerShape(28.dp),
+            placeholder = { Text(stringResource(R.string.native_search_music)) }, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
             colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { model.search(input.text); manager.clearFocus() }),
@@ -204,7 +230,7 @@ private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Mod
                 style = MaterialTheme.typography.labelSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (card.playable) FilledIconButton(onClick = { model.playCard(card) }, enabled = enabled && !preparing,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).testTag("card-play-${card.playbackKey}")) {
-                if (preparing) CircularProgressIndicator(Modifier.size(22.dp).testTag("card-preparing-${card.playbackKey}"), strokeWidth = 2.dp)
+                if (preparing) CircularWavyProgressIndicator(Modifier.size(22.dp).testTag("card-preparing-${card.playbackKey}"), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
                 else if (failure != null) Icon(Icons.Default.Refresh, stringResource(R.string.native_retry))
                 else Icon(Icons.Default.PlayArrow, stringResource(R.string.native_play_card, card.titleText?.resolve() ?: card.title))
             }
@@ -227,5 +253,5 @@ internal fun EntityLinks(links: List<EntityLink>, model: NativeViewModel, compac
 
 @Composable
 internal fun ErrorRetry(error: NativeText, retry: () -> Unit) {
-    Column { Text(error.resolve(), color = MaterialTheme.colorScheme.error); TextButton(onClick = retry) { Text(stringResource(R.string.native_retry)) } }
+    Column { Text(error.resolve(), color = MaterialTheme.colorScheme.error); NativeTextButton(onClick = retry) { Text(stringResource(R.string.native_retry)) } }
 }

@@ -1,9 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
@@ -16,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -68,8 +71,8 @@ internal fun MiniPlayer(
                 TrackMenu(current, model, share, playbackOptions = true)
             }
             NativePluginActions(model, "playerBar")
-            if (player.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else LinearProgressIndicator(progress = { (player.position.toFloat() / player.duration.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(2.dp))
+            if (player.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            else LinearWavyProgressIndicator(progress = { (player.position.toFloat() / player.duration.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -113,11 +116,11 @@ internal fun QualityPicker(current: String, selection: SourceSelection? = null, 
         val quality = stringResource(NativePlayback.qualityLabel(
             if (compact && !selection?.resolved.isNullOrBlank()) selection!!.resolved else current))
         val label = if (selection?.preview == true) "$quality · ${stringResource(R.string.native_quality_preview)}" else quality
-        if (compact) TextButton(enabled = enabled, onClick = { open = true }, modifier = Modifier.testTag("quality-picker"),
+        if (compact) NativeTextButton(enabled = enabled, onClick = { open = true }, modifier = Modifier.testTag("quality-picker"),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium)
             Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp))
-        } else OutlinedButton(enabled = enabled, onClick = { open = true }, modifier = Modifier.testTag("quality-picker")) { Text(label) }
+        } else NativeOutlinedButton(enabled = enabled, onClick = { open = true }, modifier = Modifier.testTag("quality-picker")) { Text(label) }
         NativeDropdownMenu(open && enabled, { open = false }) { QualityChoices(current, selection) { open = false; select(it) } }
     }
 }
@@ -186,16 +189,16 @@ internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> U
     if (sleepDialog) SleepTimerDialog(model.core) { sleepDialog = false }
     if (qualityDialog) NativeAlertDialog(onDismissRequest = { qualityDialog = false }, title = { Text(stringResource(R.string.native_select_quality)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { QualityChoices(player.selection.requested, player.selection) { qualityDialog = false; model.changeQuality(it, current = true) } } },
-        confirmButton = { TextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
+        confirmButton = { NativeTextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @Composable
 internal fun SongShareDialog(track: Track, close: () -> Unit, share: (Track, SongShareKind) -> Unit) {
     NativeAlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.native_share_song)) }, text = {
         Column { SongShareKind.entries.forEach { kind ->
-            TextButton(onClick = { close(); share(track, kind) }, modifier = Modifier.fillMaxWidth().testTag("share-${kind.name}")) { Text(stringResource(kind.label)) }
+            NativeTextButton(onClick = { close(); share(track, kind) }, modifier = Modifier.fillMaxWidth().testTag("share-${kind.name}")) { Text(stringResource(kind.label)) }
         } }
-    }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
+    }, confirmButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @UnstableApi
@@ -233,10 +236,11 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit) {
     LaunchedEffect(player.entryIds, player.currentIndex, busy) {
         if (draggedId != null && (busy || draggedId !in player.upcomingIds)) finishDrag(false)
     }
-    LazyColumn(Modifier.fillMaxSize().pluginRegion(model, "queue").testTag("queue-list"), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().pluginRegion(model, "queue").testTag("queue-list"), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         player.currentEntry?.let { entry ->
             item("current") {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)) {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)) {
                     QueueRow(entry, model, share, true)
                 }
             }
@@ -244,7 +248,7 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit) {
         item("next-heading") {
             Text(stringResource(R.string.native_up_next, player.upcoming.size), Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             if (player.upcoming.isEmpty()) Text(stringResource(R.string.native_queue_empty), Modifier.padding(vertical = 16.dp))
         }
         items(player.upcoming, key = { it.id }) { entry ->
@@ -254,7 +258,7 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit) {
                 translationY = if (dragging && item != null) dragCenter - item.offset - item.size / 2f else 0f
                 alpha = if (dragging) 0.85f else 1f
             }
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(if (targetId == entry.id || dragging) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { QueueRow(entry, model, share, false) }
                 val moveLabel = stringResource(R.string.native_move_track, entry.track.title)
@@ -271,6 +275,23 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit) {
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)) }
             }
         }
+    }
+    val modeLabel = stringResource(when (player.mode) { "shuffle" -> R.string.native_shuffle; "repeat-one" -> R.string.native_repeat_one; else -> R.string.native_sequential })
+    HorizontalFloatingToolbar(
+        expanded = true,
+        modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        NativeTextButton(
+            onClick = {
+                val mode = when (player.mode) { "sequential" -> "shuffle"; "shuffle" -> "repeat-one"; else -> "sequential" }
+                model.command("player_set_primary_playback_mode", JSONObject().put("mode", mode))
+            },
+            size = NativeButtonSize.ExtraSmall,
+        ) { Text(modeLabel) }
+        IconButton(onClick = { model.openPlayer() }, modifier = Modifier.testTag("queue-open-player")) {
+            Icon(painterResource(R.drawable.ic_player_queue_music), stringResource(R.string.native_queue_open_player))
+        }
+    }
     }
 }
 
@@ -359,35 +380,42 @@ internal fun PresetNowPlaying(model: NativeViewModel, share: (Track) -> Unit) {
                 .zIndex(1f).testTag("player-transport"), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var seeking by remember(player.currentEntry?.id, track.key) { mutableStateOf<Float?>(null) }
-            Slider(value = seeking ?: player.position.coerceIn(0, player.duration).toFloat(), onValueChange = { seeking = it }, enabled = player.duration > 0,
-                valueRange = 0f..player.duration.coerceAtLeast(1).toFloat(), onValueChangeFinished = {
+            val sliderState = remember(player.duration) {
+                SliderState(value = seeking ?: player.position.coerceIn(0, player.duration).toFloat(), steps = 0,
+                    trackRange = 0f..player.duration.coerceAtLeast(1).toFloat())
+            }
+            LaunchedEffect(seeking, player.position, player.duration) {
+                if (seeking == null) sliderState.value = player.position.coerceIn(0, player.duration).toFloat()
+            }
+            Slider(state = sliderState, onValueChange = { seeking = it; sliderState.value = it }, enabled = player.duration > 0,
+                onValueChangeFinished = {
                     seeking?.let { model.command("player_seek", JSONObject().put("positionMs", it.toLong())) }; seeking = null
                 }, modifier = Modifier.semantics { contentDescription = progressLabel })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(formatTime(seeking?.toLong() ?: player.position)); Text(formatTime(player.duration)) }
             FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
                 Transport(R.drawable.ic_player_skip_previous, stringResource(R.string.native_previous)) { model.command("player_previous") }
-                FilledTonalButton(onClick = { model.command("player_toggle") }) { Text(stringResource(if (player.playing) R.string.native_pause else R.string.native_play)) }
+                NativeFilledTonalButton(onClick = { model.command("player_toggle") }) { Text(stringResource(if (player.playing) R.string.native_pause else R.string.native_play)) }
                 Transport(R.drawable.ic_player_skip_next, stringResource(R.string.native_next)) { model.command("player_next") }
                 IconButton(onClick = { model.openQueue() }) { Icon(Icons.Default.Menu, stringResource(R.string.native_queue)) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {
+                NativeTextButton(onClick = {
                     val mode = when (player.mode) { "sequential" -> "shuffle"; "shuffle" -> "repeat-one"; else -> "sequential" }
                     model.command("player_set_primary_playback_mode", JSONObject().put("mode", mode))
                 }, modifier = Modifier.testTag("playback-mode")) { Text(stringResource(when (player.mode) { "shuffle" -> R.string.native_shuffle; "repeat-one" -> R.string.native_repeat_one; else -> R.string.native_sequential })) }
                 QualityPicker(player.selection.requested, player.selection, enabled = available && !qualityBusy) { model.changeQuality(it, current = true) }
                 val favorite = favorites[track.key] ?: track.favorite
                 IconButton(enabled = track.key !in pending && (!account.authenticated || account.canFavorite(track)), onClick = { model.favorite(track) }) {
-                    if (track.key in pending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    if (track.key in pending) CircularWavyProgressIndicator(Modifier.size(20.dp), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
                     else Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, stringResource(if (favorite) R.string.native_unfavorite else R.string.native_favorite))
                 }
                 TrackMenu(track, model, share, showSleepTimer = true)
-                TextButton(onClick = { model.navigate(NativeRoute("lyric-settings")) }) { Text(stringResource(R.string.native_lyric_settings)) }
+                NativeTextButton(onClick = { model.navigate(NativeRoute("lyric-settings")) }) { Text(stringResource(R.string.native_lyric_settings)) }
             }
-            if (qualityBusy || player.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (qualityBusy || player.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             if (player.quality.isNotBlank()) Text(stringResource(R.string.native_current_quality, stringResource(NativePlayback.qualityLabel(player.quality))), style = MaterialTheme.typography.bodySmall)
             PlaybackStatus(player)
-            if (player.phase.endsWith("error") && player.retryable) TextButton(onClick = { model.command("player_play") }) { Text(stringResource(R.string.native_retry)) }
+            if (player.phase.endsWith("error") && player.retryable) NativeTextButton(onClick = { model.command("player_play") }) { Text(stringResource(R.string.native_retry)) }
             }
             if (preset.transportOffsetY > 0f) Spacer(Modifier.height((160f * preset.transportOffsetY).dp))
         }

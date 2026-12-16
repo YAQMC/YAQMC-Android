@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,20 +41,21 @@ internal fun NativePluginManager(model: NativeViewModel) {
     LaunchedEffect(Unit) { controller.refresh() }
     LazyColumn(Modifier.fillMaxSize().testTag("plugins-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !state.busy, modifier = Modifier.testTag("plugin-import")) { Text(stringResource(R.string.native_plugin_add)) }
-            OutlinedButton(onClick = { model.navigate(NativeRoute("plugin-store")) }) { Text(stringResource(R.string.native_plugin_store)) }
-            TextButton(onClick = controller::refresh, enabled = !state.busy) { Text(stringResource(R.string.native_refresh)) }
-            TextButton(onClick = { controller.checkUpdates() }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_check_updates)) }
-            if (state.resources.optBoolean("developerMode")) TextButton(onClick = { directoryPicker.launch(null) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_add_directory)) }
-            if (contributions.optJSONArray("shortcuts").objects().isNotEmpty()) TextButton(onClick = { shortcuts = true }) { Text(stringResource(R.string.native_plugin_shortcuts)) }
+            NativeButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !state.busy, modifier = Modifier.testTag("plugin-import")) { Text(stringResource(R.string.native_plugin_add)) }
+            NativeOutlinedButton(onClick = { model.navigate(NativeRoute("plugin-store")) }) { Text(stringResource(R.string.native_plugin_store)) }
+            NativeTextButton(onClick = controller::refresh, enabled = !state.busy) { Text(stringResource(R.string.native_refresh)) }
+            NativeTextButton(onClick = { controller.checkUpdates() }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_check_updates)) }
+            if (state.resources.optBoolean("developerMode")) NativeTextButton(onClick = { directoryPicker.launch(null) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_add_directory)) }
+            if (contributions.optJSONArray("shortcuts").objects().isNotEmpty()) NativeTextButton(onClick = { shortcuts = true }) { Text(stringResource(R.string.native_plugin_shortcuts)) }
         } }
-        if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
         item {
-            ListItem(headlineContent = { Text(stringResource(R.string.native_plugin_safe_mode)) },
+            ListItem(
                 supportingContent = { Text(stringResource(R.string.native_plugin_safe_mode_summary)) },
                 trailingContent = { Switch(state.resources.optBoolean("safeMode"), null) },
-                modifier = Modifier.fillMaxWidth().testTag("plugin-safe-mode").toggleable(state.resources.optBoolean("safeMode"), enabled = !state.busy, role = Role.Switch, onValueChange = controller::safeMode))
+                modifier = Modifier.fillMaxWidth().testTag("plugin-safe-mode").toggleable(state.resources.optBoolean("safeMode"), enabled = !state.busy, role = Role.Switch, onValueChange = controller::safeMode),
+            ) { Text(stringResource(R.string.native_plugin_safe_mode)) }
         }
         if (state.loaded && state.records.isEmpty()) item { Text(stringResource(R.string.native_plugin_empty)) }
         items(state.records, key = { it.text("id") }) { record ->
@@ -65,15 +68,15 @@ internal fun NativePluginManager(model: NativeViewModel) {
                     record.text("statusReason").takeIf(String::isNotBlank)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (record.optBoolean("enabled") && record.text("status") != "failed") {
-                            OutlinedButton(onClick = { controller.setEnabled(id, false, emptySet()) }, enabled = !state.busy, modifier = Modifier.testTag("plugin-disable-$id")) { Text(stringResource(R.string.native_plugin_disable)) }
+                            NativeOutlinedButton(onClick = { controller.setEnabled(id, false, emptySet()) }, enabled = !state.busy, modifier = Modifier.testTag("plugin-disable-$id")) { Text(stringResource(R.string.native_plugin_disable)) }
                         } else {
-                            Button(onClick = { enabling = record }, enabled = !state.busy && record.optBoolean("compatible") && !state.resources.optBoolean("safeMode"), modifier = Modifier.testTag("plugin-enable-$id")) { Text(stringResource(if (record.text("status") == "failed") R.string.native_plugin_retry else R.string.native_plugin_enable)) }
+                            NativeButton(onClick = { enabling = record }, enabled = !state.busy && record.optBoolean("compatible") && !state.resources.optBoolean("safeMode"), modifier = Modifier.testTag("plugin-enable-$id")) { Text(stringResource(if (record.text("status") == "failed") R.string.native_plugin_retry else R.string.native_plugin_enable)) }
                         }
-                        if (record.optJSONObject("settingsSchema") != null) TextButton(onClick = { controller.settings(id); editing = record }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_settings)) }
-                        TextButton(onClick = { updating = record; controller.updateInfo(id) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_updates)) }
-                        if (record.optBoolean("enabled")) TextButton(onClick = { enabling = record }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_review)) }
-                        TextButton(onClick = { removing = record }, enabled = !state.busy, modifier = Modifier.testTag("plugin-remove-$id")) { Text(stringResource(R.string.native_plugin_remove)) }
-                        if (state.resources.optBoolean("developerMode") && record.text("unpackedPath").isNotBlank()) TextButton(onClick = { controller.reload(id) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_reload)) }
+                        if (record.optJSONObject("settingsSchema") != null) NativeTextButton(onClick = { controller.settings(id); editing = record }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_settings)) }
+                        NativeTextButton(onClick = { updating = record; controller.updateInfo(id) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_updates)) }
+                        if (record.optBoolean("enabled")) NativeTextButton(onClick = { enabling = record }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_review)) }
+                        NativeTextButton(onClick = { removing = record }, enabled = !state.busy, modifier = Modifier.testTag("plugin-remove-$id")) { Text(stringResource(R.string.native_plugin_remove)) }
+                        if (state.resources.optBoolean("developerMode") && record.text("unpackedPath").isNotBlank()) NativeTextButton(onClick = { controller.reload(id) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_reload)) }
                     }
                 }
             }
@@ -81,8 +84,10 @@ internal fun NativePluginManager(model: NativeViewModel) {
         if (state.updates.isNotEmpty()) item { Text(stringResource(R.string.native_plugin_updates), style = MaterialTheme.typography.titleMedium) }
         items(state.updates, key = { it.text("operationId") }) { operation -> NativePluginUpdate(operation, state.busy, controller) }
         item {
-            ListItem(headlineContent = { Text(stringResource(R.string.native_plugin_developer_mode)) }, trailingContent = { Switch(state.resources.optBoolean("developerMode"), null) },
-                modifier = Modifier.fillMaxWidth().toggleable(state.resources.optBoolean("developerMode"), enabled = !state.busy, role = Role.Switch, onValueChange = controller::developerMode))
+            ListItem(
+                trailingContent = { Switch(state.resources.optBoolean("developerMode"), null) },
+                modifier = Modifier.fillMaxWidth().toggleable(state.resources.optBoolean("developerMode"), enabled = !state.busy, role = Role.Switch, onValueChange = controller::developerMode),
+            ) { Text(stringResource(R.string.native_plugin_developer_mode)) }
         }
     }
     if (shortcuts) NativePluginShortcutsDialog(contributions.optJSONArray("shortcuts").objects(), controller) { shortcuts = false }
@@ -103,8 +108,8 @@ internal fun NativePluginManager(model: NativeViewModel) {
             text = { Row(Modifier.fillMaxWidth().toggleable(removeData, role = Role.Checkbox, onValueChange = { removeData = it }), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(removeData, null); Text(stringResource(R.string.native_plugin_remove_data))
             } },
-            confirmButton = { TextButton(onClick = { controller.uninstall(record.text("id"), removeData); removing = null }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_remove)) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.native_cancel)) } })
+            confirmButton = { NativeTextButton(onClick = { controller.uninstall(record.text("id"), removeData); removing = null }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_remove)) } },
+            dismissButton = { NativeTextButton(onClick = { removing = null }) { Text(stringResource(R.string.native_cancel)) } })
     }
     editing?.let { record -> PluginSettingsDialog(record, state, { editing = null }) { values -> controller.saveSettings(record.text("id"), values) { editing = null } } }
     DisposableEffect(editing?.text("id")) {
@@ -121,14 +126,18 @@ private fun NativePluginShortcutsDialog(commands: List<JSONObject>, controller: 
     var selected by remember { mutableStateOf<JSONObject?>(null) }
     NativeAlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.native_plugin_shortcuts)) }, text = {
         LazyColumn { items(commands, key = { "${it.text("pluginId")}/${it.text("id")}" }) { command ->
-            ListItem(headlineContent = { Text(command.text("label")) }, supportingContent = { Text(command.text("accelerator").ifBlank { stringResource(R.string.native_plugin_shortcut_disabled) }) }, modifier = Modifier.clickable { selected = command })
+            ListItem(
+                supportingContent = { Text(command.text("accelerator").ifBlank { stringResource(R.string.native_plugin_shortcut_disabled) }) },
+                modifier = Modifier.clickable { selected = command },
+                content = { Text(command.text("label")) },
+            )
         } }
-    }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
+    }, confirmButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
     selected?.let { command ->
         var value by remember(command) { mutableStateOf(command.text("accelerator")) }
         NativeAlertDialog(onDismissRequest = { selected = null }, title = { Text(command.text("label")) }, text = {
             OutlinedTextField(value, { value = it }, singleLine = true, label = { Text(stringResource(R.string.native_plugin_shortcut_binding)) }, placeholder = { Text("control+K") })
-        }, confirmButton = { TextButton(onClick = { controller.shortcut(command.text("pluginId"), command.text("id"), value.trim().takeIf(String::isNotEmpty)); selected = null }) { Text(stringResource(R.string.native_plugin_save)) } }, dismissButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.native_cancel)) } })
+        }, confirmButton = { NativeTextButton(onClick = { controller.shortcut(command.text("pluginId"), command.text("id"), value.trim().takeIf(String::isNotEmpty)); selected = null }) { Text(stringResource(R.string.native_plugin_save)) } }, dismissButton = { NativeTextButton(onClick = { selected = null }) { Text(stringResource(R.string.native_cancel)) } })
     }
 }
 
@@ -144,7 +153,7 @@ private fun PluginUpdatePolicyDialog(id: String, state: NativePluginState, contr
     val sourceChanged = source.isNotBlank() && (source != policy?.text("sourceId") || policy?.optBoolean("bound") != true)
     NativeAlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.native_plugin_updates)) }, text = {
         LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.busy || info == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (state.busy || info == null) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
             state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
             info?.let {
                 val sources = it.optJSONArray("sources").objects()
@@ -152,21 +161,21 @@ private fun PluginUpdatePolicyDialog(id: String, state: NativePluginState, contr
                 else {
                     item { Text(stringResource(R.string.native_plugin_update_source), style = MaterialTheme.typography.titleSmall) }
                     item { FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        sources.forEach { candidate -> FilterChip(source == candidate.text("id"), onClick = { source = candidate.text("id") }, label = { Text(candidate.text("name")) }) }
+                        sources.forEach { candidate -> NativeToggleButton(checked = source == candidate.text("id"), onCheckedChange = { source = candidate.text("id") }) { Text(candidate.text("name")) } }
                     } }
                     item { PreferenceChoices(stringResource(R.string.native_plugin_update_channel), channel, listOf("stable" to stringResource(R.string.native_plugin_channel_stable), "beta" to stringResource(R.string.native_plugin_channel_beta), "nightly" to stringResource(R.string.native_plugin_channel_nightly))) { channel = it } }
                     item { PreferenceSwitch(stringResource(R.string.native_plugin_automatic_updates), automatic) { automatic = it } }
                     if (sourceChanged) item { Row(Modifier.fillMaxWidth().toggleable(confirmed, role = Role.Checkbox, onValueChange = { confirmed = it }), verticalAlignment = Alignment.CenterVertically) { Checkbox(confirmed, null); Text(stringResource(R.string.native_plugin_confirm_source)) } }
                 }
-                item { TextButton(onClick = { controller.checkUpdates(id) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_check_updates)) } }
+                item { NativeTextButton(onClick = { controller.checkUpdates(id) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_check_updates)) } }
                 items(it.optJSONArray("available").objects(), key = { release -> release.text("releaseId") }) { release ->
-                    TextButton(onClick = { controller.prepareUpdate(JSONObject().put("pluginId", id).put("releaseId", release.text("releaseId"))); close() }, enabled = !state.busy) { Text(release.text("version")) }
+                    NativeTextButton(onClick = { controller.prepareUpdate(JSONObject().put("pluginId", id).put("releaseId", release.text("releaseId"))); close() }, enabled = !state.busy) { Text(release.text("version")) }
                 }
             }
         }
-    }, confirmButton = { TextButton(enabled = info != null && !state.busy && (!sourceChanged || confirmed), onClick = {
+    }, confirmButton = { NativeTextButton(enabled = info != null && !state.busy && (!sourceChanged || confirmed), onClick = {
         controller.updatePolicy(JSONObject().put("pluginId", id).put("sourceId", source.takeIf(String::isNotBlank) ?: JSONObject.NULL).put("channel", channel).put("automatic", automatic).put("confirmSource", confirmed), close)
-    }) { Text(stringResource(R.string.native_plugin_save)) } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
+    }) { Text(stringResource(R.string.native_plugin_save)) } }, dismissButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 private fun pluginStatus(status: String): Int = when (status) {
@@ -192,8 +201,8 @@ private fun PluginPermissionReview(name: String, permissions: List<String>, gran
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = { accept(selected) }, enabled = !busy, modifier = Modifier.testTag("plugin-review-confirm")) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = close, enabled = !busy) { Text(stringResource(R.string.native_cancel)) } })
+    }, confirmButton = { NativeTextButton(onClick = { accept(selected) }, enabled = !busy, modifier = Modifier.testTag("plugin-review-confirm")) { Text(confirm) } },
+        dismissButton = { NativeTextButton(onClick = close, enabled = !busy) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @UnstableApi
@@ -221,11 +230,15 @@ internal fun NativePluginPage(model: NativeViewModel, route: NativeRoute) {
                     })
                     "divider" -> HorizontalDivider()
                     "stats" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) { block.optJSONArray("items").objects().forEach { Column { Text(it.text("value"), style = MaterialTheme.typography.titleLarge); Text(it.text("label")) } } }
-                    "list" -> Column { block.optJSONArray("items").objects().forEach { item -> ListItem(headlineContent = { Text(item.text("title")) }, supportingContent = { Text(item.text("subtitle")) }, modifier = Modifier.fillMaxWidth().clickable(enabled = item.text("actionId").isNotBlank()) { action(item.text("actionId")) }) } }
+                    "list" -> Column { block.optJSONArray("items").objects().forEach { item -> ListItem(
+                        supportingContent = { Text(item.text("subtitle")) },
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = item.text("actionId").isNotBlank()) { action(item.text("actionId")) },
+                        content = { Text(item.text("title")) },
+                    ) } }
                     "actions" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { block.optJSONArray("items").objects().forEach { item ->
                         val modifier = Modifier.testTag("plugin-page-action-${item.text("id")}")
-                        if (item.text("variant") == "secondary") OutlinedButton(onClick = { action(item.text("id")) }, modifier = modifier) { Text(item.text("label")) }
-                        else Button(onClick = { action(item.text("id")) }, modifier = modifier) { Text(item.text("label")) }
+                        if (item.text("variant") == "secondary") NativeOutlinedButton(onClick = { action(item.text("id")) }, modifier = modifier) { Text(item.text("label")) }
+                        else NativeButton(onClick = { action(item.text("id")) }, modifier = modifier) { Text(item.text("label")) }
                     } }
                 }
             }
@@ -260,10 +273,10 @@ private fun NativePluginUpdate(operation: JSONObject, busy: Boolean, controller:
             if (preview != null) {
                 val request = JSONObject().put("operationId", operation.text("operationId")).put("confirm", changes.isEmpty() || confirmed).put("grant", JSONArray(grants.toList()))
                 val enabled = !busy && operation.text("phase") in setOf("prepared", "waiting-idle") && (changes.isEmpty() || confirmed)
-                Button(enabled = enabled, onClick = { controller.applyUpdate(request) }) { Text(stringResource(R.string.native_plugin_apply_update)) }
-                TextButton(enabled = enabled, onClick = { controller.applyUpdate(JSONObject(request.toString()).put("stopUsing", true)) }) { Text(stringResource(R.string.native_plugin_stop_and_update)) }
+                NativeButton(enabled = enabled, onClick = { controller.applyUpdate(request) }) { Text(stringResource(R.string.native_plugin_apply_update)) }
+                NativeTextButton(enabled = enabled, onClick = { controller.applyUpdate(JSONObject(request.toString()).put("stopUsing", true)) }) { Text(stringResource(R.string.native_plugin_stop_and_update)) }
             }
-            TextButton(enabled = !busy, onClick = { controller.cancelUpdate(operation.text("operationId")) }) { Text(stringResource(R.string.native_cancel)) }
+            NativeTextButton(enabled = !busy, onClick = { controller.cancelUpdate(operation.text("operationId")) }) { Text(stringResource(R.string.native_cancel)) }
         }
     } }
 }
@@ -291,27 +304,30 @@ internal fun NativePluginStore(model: NativeViewModel) {
             )) { query = query.copy(category = it) }
         }
         item { PreferenceChoices(stringResource(R.string.native_plugin_search_sort), query.sort, listOf("best-match" to stringResource(R.string.native_plugin_sort_match), "stars" to stringResource(R.string.native_plugin_sort_stars), "updated" to stringResource(R.string.native_plugin_sort_updated))) { query = query.copy(sort = it) } }
-        item { Button(onClick = { releases = null; model.plugins.searchStore(query) }, enabled = !state.busy) { Text(stringResource(R.string.native_search)) } }
-        if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        item { NativeButton(onClick = { releases = null; model.plugins.searchStore(query) }, enabled = !state.busy) { Text(stringResource(R.string.native_search)) } }
+        if (state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         items(state.store, key = { it.text("fullName") }) { repository ->
-            ListItem(headlineContent = { Text(repository.text("fullName")) }, supportingContent = { Text(repository.text("description")) },
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !state.busy) { model.plugins.storeReleases(JSONObject().put("owner", repository.text("owner")).put("repo", repository.text("repo")).put("includePrereleases", includePrereleases)) { releases = it } })
+            ListItem(
+                supportingContent = { Text(repository.text("description")) },
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !state.busy) { model.plugins.storeReleases(JSONObject().put("owner", repository.text("owner")).put("repo", repository.text("repo")).put("includePrereleases", includePrereleases)) { releases = it } },
+                content = { Text(repository.text("fullName")) },
+            )
         }
-        if (state.storeQuery == query && state.storePage.optBoolean("hasMore")) item { TextButton(onClick = { model.plugins.searchStore(query, state.storePage.optInt("page", 1) + 1) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_load_more)) } }
+        if (state.storeQuery == query && state.storePage.optBoolean("hasMore")) item { NativeTextButton(onClick = { model.plugins.searchStore(query, state.storePage.optInt("page", 1) + 1) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_load_more)) } }
         item { PreferenceSwitch(stringResource(R.string.native_plugin_include_prereleases), includePrereleases) { includePrereleases = it; releases = null } }
         if (state.storePage.optBoolean("stale")) item { Text(stringResource(R.string.native_stale)) }
         releases?.let { page -> items(page.optJSONArray("releases").objects(), key = { it.optLong("id") }) { release ->
             Column { Text(release.text("name", release.text("tagName")), style = MaterialTheme.typography.titleMedium)
                 release.optJSONArray("assets").objects().forEach { asset ->
-                    TextButton(enabled = !state.busy, onClick = {
+                    NativeTextButton(enabled = !state.busy, onClick = {
                         model.plugins.prepareUpdate(JSONObject().put("github", JSONObject().put("owner", page.text("owner")).put("repo", page.text("repo")).put("releaseId", release.optLong("id")).put("assetId", asset.optLong("id"))))
                         model.back()
                     }) { Text(asset.text("name")) }
                 }
             }
         } }
-        releases?.takeIf { it.optBoolean("hasMore") }?.let { page -> item { TextButton(enabled = !state.busy, onClick = {
+        releases?.takeIf { it.optBoolean("hasMore") }?.let { page -> item { NativeTextButton(enabled = !state.busy, onClick = {
             model.plugins.storeReleases(JSONObject().put("owner", page.text("owner")).put("repo", page.text("repo")).put("includePrereleases", includePrereleases).put("page", page.optInt("page", 1) + 1)) { next ->
                 val combined = page.optJSONArray("releases").objects() + next.optJSONArray("releases").objects()
                 releases = JSONObject(next.toString()).put("releases", JSONArray(combined.distinctBy { it.optLong("id") }))

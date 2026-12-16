@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import android.os.Build
@@ -121,8 +123,8 @@ internal fun NativeAppearanceSettings(
         }
         if (settings.background == "image") {
             item {
-                OutlinedButton(enabled = !importing, onClick = { picker.launch("image/*") }) { Text(stringResource(if (settings.image.isBlank()) R.string.native_choose_image else R.string.native_replace_image)) }
-                if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                NativeOutlinedButton(enabled = !importing, onClick = { picker.launch("image/*") }) { Text(stringResource(if (settings.image.isBlank()) R.string.native_choose_image else R.string.native_replace_image)) }
+                if (importing) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 else if (settings.image.isNotBlank() && assets.resolve(settings.image) == null)
                     Text(stringResource(R.string.native_background_missing), style = MaterialTheme.typography.bodySmall)
             }
@@ -131,7 +133,7 @@ internal fun NativeAppearanceSettings(
         if (settings.background in setOf("image", "artwork")) item { PreferenceSlider(stringResource(R.string.native_background_influence), settings.influence.toFloat(), 0f..100f, "${settings.influence}%") { change(settings.copy(influence = it.toInt())) } }
         item { PreferenceSlider(stringResource(R.string.native_surface_opacity), settings.opacity.toFloat(), 85f..100f, "${settings.opacity}%") { change(settings.copy(opacity = it.toInt())) } }
         item { PreferenceChoices(stringResource(R.string.native_material), settings.material, listOf("opaque" to stringResource(R.string.native_material_opaque), "translucent" to stringResource(R.string.native_material_translucent))) { change(settings.copy(material = it)) } }
-        item { OutlinedButton(enabled = !importing, onClick = { resetConfirm = true }) { Text(stringResource(R.string.native_appearance_reset)) } }
+        item { NativeOutlinedButton(enabled = !importing, onClick = { resetConfirm = true }) { Text(stringResource(R.string.native_appearance_reset)) } }
     }
     if (resetConfirm) Confirm(stringResource(R.string.native_appearance_reset), { resetConfirm = false }, reset)
     if (themeDialog) NativeChoiceDialog(stringResource(R.string.native_theme), theme,
@@ -139,16 +141,18 @@ internal fun NativeAppearanceSettings(
         "theme", { themeDialog = false }, changeTheme)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AppearancePreview(settings: NativeAppearancePreferences, dark: Boolean) {
-    MaterialTheme(colorScheme = nativeColorScheme(settings, dark), typography = nativeTypography(settings.fontFamily)) {
+    MaterialExpressiveTheme(colorScheme = nativeColorScheme(settings, dark), motionScheme = MotionScheme.expressive(),
+        typography = nativeTypography(settings.fontFamily)) {
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.native_preview), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.app_name) + " · 音乐 / Music", style = MaterialTheme.typography.bodyLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {}) { Text(stringResource(R.string.native_play)) }
-                    FilterChip(true, {}, label = { Text(stringResource(R.string.native_favorite)) })
+                    NativeButton(onClick = {}) { Text(stringResource(R.string.native_play)) }
+                    NativeToggleButton(checked = true, onCheckedChange = {}) { Text(stringResource(R.string.native_favorite)) }
                 }
             }
         }
@@ -158,7 +162,7 @@ private fun AppearancePreview(settings: NativeAppearancePreferences, dark: Boole
 @Composable
 private fun NativeColorControl(title: String, color: String, dark: Boolean, preview: (String) -> NativeAppearancePreferences, change: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { editing = true }) {
+    NativeOutlinedButton(onClick = { editing = true }) {
         Box(Modifier.size(20.dp).background(nativeColor(color))); Spacer(Modifier.width(8.dp)); Text("$title · $color")
     }
     if (editing) {
@@ -169,8 +173,8 @@ private fun NativeColorControl(title: String, color: String, dark: Boolean, prev
                 OutlinedTextField(draft, { draft = it.take(16) }, singleLine = true, label = { Text("#RRGGBB") }, isError = !valid)
                 if (valid) AppearancePreview(preview(nativeHex(draft)), dark)
             }
-        }, confirmButton = { TextButton(enabled = valid, onClick = { change(nativeHex(draft)); editing = false }) { Text(stringResource(R.string.native_confirm)) } },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.native_cancel)) } })
+        }, confirmButton = { NativeTextButton(enabled = valid, onClick = { change(nativeHex(draft)); editing = false }) { Text(stringResource(R.string.native_confirm)) } },
+            dismissButton = { NativeTextButton(onClick = { editing = false }) { Text(stringResource(R.string.native_cancel)) } })
     }
 }
 

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.background
@@ -9,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -17,6 +18,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -195,8 +198,9 @@ private fun PlayerCover(track: Track, modifier: Modifier, artworkModifier: Modif
     val label = stringResource(R.string.native_player_show_lyrics)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, (maxHeight - 40.dp).coerceAtLeast(0.dp), 380.dp)
-        Artwork(playerCoverImage(track.artwork), artworkModifier.size(side).shadow(18.dp, RoundedCornerShape(20.dp))
-            .clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = label, onClick = showLyrics)
+        val coverShape = MaterialTheme.shapes.largeIncreased
+        Artwork(playerCoverImage(track.artwork), artworkModifier.size(side).shadow(18.dp, coverShape)
+            .clip(coverShape).clickable(onClickLabel = label, onClick = showLyrics)
             .semantics { contentDescription = label }.testTag("player-cover"), movingCover = movingCover)
     }
 }
@@ -253,7 +257,7 @@ private fun PlayerFavorite(track: Track, model: NativeViewModel) {
     val favorite = favorites[track.key] ?: track.favorite
     IconButton(enabled = track.key !in pending && (!account.authenticated || account.canFavorite(track)),
         onClick = { model.favorite(track) }, modifier = Modifier.testTag("player-favorite")) {
-        if (track.key in pending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        if (track.key in pending) CircularWavyProgressIndicator(Modifier.size(20.dp), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
         else Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
             stringResource(if (favorite) R.string.native_unfavorite else R.string.native_favorite), Modifier.size(26.dp),
             tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f))
@@ -266,7 +270,7 @@ private fun PlayerLyricTeaser(lyrics: Lyrics, clock: State<Long>, settings: Nati
         lyrics.lines.getOrNull(lyrics.activeIndex(clock.value, settings.timingOffsetMs))?.text
             ?: lyrics.lines.firstOrNull()?.text
     } }
-    TextButton(onClick = showLyrics, contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.fillMaxWidth().testTag("player-lyric-teaser")) {
+    NativeTextButton(onClick = showLyrics, contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.fillMaxWidth().testTag("player-lyric-teaser")) {
         Text(line ?: stringResource(R.string.native_player_show_lyrics), Modifier.fillMaxWidth(), maxLines = 1,
             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f))
@@ -281,18 +285,17 @@ private fun PlayerControls(player: PlayerState, model: NativeViewModel, modifier
     val qualityBusy by model.qualityBusy.collectAsStateWithLifecycle()
     val progressLabel = stringResource(R.string.native_progress)
     val accent = MaterialTheme.colorScheme.primary
-    val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Slider(value = seeking ?: player.position.coerceIn(0, player.duration).toFloat(), onValueChange = { seeking = it },
-            valueRange = 0f..player.duration.coerceAtLeast(1).toFloat(), enabled = player.duration > 0,
+        val sliderState = rememberSliderState(
+            seeking ?: player.position.coerceIn(0, player.duration).toFloat(), 0,
+            0f..player.duration.coerceAtLeast(1).toFloat(),
+        )
+        LaunchedEffect(seeking, player.position, player.duration) {
+            if (seeking == null) sliderState.value = player.position.coerceIn(0, player.duration).toFloat()
+        }
+        Slider(state = sliderState, onValueChange = { seeking = it; sliderState.value = it }, enabled = player.duration > 0,
             onValueChangeFinished = { seeking?.let { model.command("player_seek", JSONObject().put("positionMs", it.toLong())) }; seeking = null },
-            modifier = Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = progressLabel }.testTag("player-progress"),
-            thumb = { Box(Modifier.size(12.dp).background(if (player.duration > 0) accent else muted, CircleShape)) },
-            track = { state ->
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(muted)) {
-                    Box(Modifier.fillMaxWidth((state.value / player.duration.coerceAtLeast(1)).coerceIn(0f, 1f)).fillMaxHeight().background(accent))
-                }
-            })
+            modifier = Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = progressLabel }.testTag("player-progress"))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(seeking?.toLong() ?: player.position), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f))
             Text(formatTime(player.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f))
@@ -321,8 +324,8 @@ private fun PlayerControls(player: PlayerState, model: NativeViewModel, modifier
                 Icon(painterResource(R.drawable.ic_player_queue_music), stringResource(R.string.native_queue), Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
             }
         }
-        if (qualityBusy || player.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if (qualityBusy || player.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         PlaybackStatus(player)
-        if (player.phase.endsWith("error") && player.retryable) TextButton(onClick = { model.command("player_play") }) { Text(stringResource(R.string.native_retry)) }
+        if (player.phase.endsWith("error") && player.retryable) NativeTextButton(onClick = { model.command("player_play") }) { Text(stringResource(R.string.native_retry)) }
     }
 }

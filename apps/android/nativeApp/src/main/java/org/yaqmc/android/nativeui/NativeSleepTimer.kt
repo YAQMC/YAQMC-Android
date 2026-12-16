@@ -1,6 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,7 +79,7 @@ internal fun SleepTimerDialog(core: NativeCoreApi, close: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
                     failed -> Text(stringResource(R.string.native_sleep_failed), color = MaterialTheme.colorScheme.error)
-                    !loaded -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    !loaded -> Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) { LoadingIndicator(Modifier.size(48.dp)) }
                     active != null -> {
                         if (active.remainingMs > 0L) {
                             Text(stringResource(R.string.native_sleep_remaining, (active.remainingMs + 59_999) / 60_000),
@@ -88,10 +92,13 @@ internal fun SleepTimerDialog(core: NativeCoreApi, close: () -> Unit) {
                         }))
                     }
                     else -> {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (value in listOf("15", "30", "60")) {
-                                FilterChip(selected = minutes == value, onClick = { minutes = value }, enabled = !saving,
-                                    label = { Text(stringResource(R.string.native_sleep_minutes, value)) })
+                        val presets = listOf("15", "30", "60").map { it to stringResource(R.string.native_sleep_minutes, it) }
+                        // ButtonGroup overflows inside fixed-width dialog constraints; a Box resets min width so the overflow path measures legally.
+                        Box(Modifier.fillMaxWidth()) {
+                            ButtonGroup(overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) }) {
+                                presets.forEach { (value, label) ->
+                                    toggleableItem(checked = minutes == value, label = label, onCheckedChange = { minutes = value }, enabled = !saving)
+                                }
                             }
                         }
                         OutlinedTextField(minutes, { if (it.length <= 4 && it.all(Char::isDigit)) minutes = it },
@@ -107,14 +114,14 @@ internal fun SleepTimerDialog(core: NativeCoreApi, close: () -> Unit) {
         },
         confirmButton = {
             if (failed) {
-                TextButton(onClick = { loaded = false; failed = false }) { Text(stringResource(R.string.native_retry)) }
+                NativeTextButton(onClick = { loaded = false; failed = false }) { Text(stringResource(R.string.native_retry)) }
             } else {
-                TextButton(onClick = ::submit, enabled = loaded && !saving && (active != null || duration != null),
+                NativeTextButton(onClick = ::submit, enabled = loaded && !saving && (active != null || duration != null),
                     modifier = Modifier.testTag("sleep-submit")) {
                     Text(stringResource(if (active == null) R.string.native_sleep_start else R.string.native_sleep_cancel))
                 }
             }
         },
-        dismissButton = { TextButton(onClick = close, enabled = !saving) { Text(stringResource(R.string.native_back)) } },
+        dismissButton = { NativeTextButton(onClick = close, enabled = !saving) { Text(stringResource(R.string.native_back)) } },
     )
 }

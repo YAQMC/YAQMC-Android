@@ -91,6 +91,8 @@
     <string name="native_sleep_cancel">Turn off timer</string>
     <string name="native_sleep_failed">Couldn’t update the sleep timer</string>
     <string name="native_queue_count">Play queue · %1$d</string>
+    <string name="native_queue_open_player">Open player</string>
+    <string name="native_account_quick_actions">Quick actions</string>
     <string name="native_select_song">Choose a song to start playing</string>
     <string name="native_progress">Playback progress</string>
     <string name="native_shuffle">Shuffle</string>

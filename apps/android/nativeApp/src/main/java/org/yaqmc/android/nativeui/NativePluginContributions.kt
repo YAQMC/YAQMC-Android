@@ -66,7 +66,7 @@ internal fun NativePluginPresetSettings(model: NativeViewModel) {
     } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (nativeBuiltinLyricPresets + preferences.lyricPresets.custom).forEach { preset ->
-                FilterChip(false, onClick = { model.setLyricPresets(preferences.lyricPresets.select(preset.id)) }, label = { Text(nativePresetName(preset)) })
+                NativeToggleButton(checked = false, onCheckedChange = { model.setLyricPresets(preferences.lyricPresets.select(preset.id)) }) { Text(nativePresetName(preset)) }
             }
         } }
         item { PluginSceneChoices(model, scenes) }
@@ -82,8 +82,8 @@ private fun PluginSceneChoices(model: NativeViewModel, scenes: List<JSONObject>)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         scenes.forEach { scene ->
             val id = pluginSceneId(scene)
-            FilterChip(preferences.lyricPresets.selectedId == id, onClick = { model.setLyricPresets(preferences.lyricPresets.select(id)) },
-                label = { Text(scene.optJSONObject("definition")?.text("name").orEmpty().ifBlank { scene.text("sceneId") }) }, modifier = Modifier.testTag("preset-$id"))
+            NativeToggleButton(checked = preferences.lyricPresets.selectedId == id, onCheckedChange = { model.setLyricPresets(preferences.lyricPresets.select(id)) },
+                modifier = Modifier.testTag("preset-$id")) { Text(scene.optJSONObject("definition")?.text("name").orEmpty().ifBlank { scene.text("sceneId") }) }
         }
     }
 }
@@ -95,7 +95,7 @@ internal fun NativePluginActions(model: NativeViewModel, slot: String, modifier:
     val actions = contributions.optJSONArray(slot).objects().filter { slot != "lyrics" || it.text("windowAction").isBlank() }
     if (actions.isEmpty()) return
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        actions.forEach { action -> TextButton(onClick = {
+        actions.forEach { action -> NativeTextButton(onClick = {
             model.plugins.action(action.text("pluginId"), JSONObject().put("id", action.text("id")).put("slot", slot))
         }, modifier = Modifier.testTag("plugin-action-${action.text("pluginId")}-${action.text("id")}")) { Text(action.text("label")) } }
     }
@@ -118,7 +118,7 @@ internal fun NativePluginSongBadges(model: NativeViewModel, track: Track) {
             val labels = badge.optJSONObject("labels")
             val label = labels?.text(locale)?.takeIf(String::isNotBlank) ?: labels?.text(locale.substringBefore('-'))?.takeIf(String::isNotBlank) ?: badge.text("label")
             val color = pluginCssColor(badge.text("color")) ?: MaterialTheme.colorScheme.primary
-            Surface(color = color.copy(alpha = 0.12f), contentColor = color, shape = RoundedCornerShape(4.dp)) { Text(label, Modifier.padding(horizontal = 5.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall) }
+            Surface(color = color.copy(alpha = 0.12f), contentColor = color, shape = MaterialTheme.shapes.extraSmall) { Text(label, Modifier.padding(horizontal = 5.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall) }
         }
     }
 }
@@ -164,7 +164,13 @@ internal fun pluginTextStyle(model: NativeViewModel, base: TextStyle): TextStyle
 internal fun pluginShapes(base: Shapes, contributions: JSONObject): Shapes {
     if (contributions.optJSONObject("theme")?.optBoolean("styleActive") != true) return base
     val radius = contributions.optJSONObject("theme")?.px("radius-card") ?: return base
-    return base.copy(small = base.small.copy(all = CornerSize(radius.dp)), medium = base.medium.copy(all = CornerSize(radius.dp)), large = base.large.copy(all = CornerSize(radius.dp)))
+    return base.copy(
+        small = base.small.copy(all = CornerSize(radius.dp)),
+        medium = base.medium.copy(all = CornerSize(radius.dp)),
+        large = base.large.copy(all = CornerSize(radius.dp)),
+        largeIncreased = base.largeIncreased.copy(all = CornerSize(radius.dp)),
+        extraLarge = base.extraLarge.copy(all = CornerSize(radius.dp)),
+    )
 }
 
 @UnstableApi

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.layout.*
@@ -75,15 +77,14 @@ internal fun NativeStatistics(model: NativeViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ranges.forEach { (range, label) ->
-                FilterChip(state.range == range, { model.loadStatistics(range) },
-                    label = { Text(stringResource(label)) }, enabled = !state.clearing,
-                    modifier = Modifier.testTag("statistics-" + range))
+                NativeToggleButton(checked = state.range == range, onCheckedChange = { model.loadStatistics(range) },
+                    enabled = !state.clearing, modifier = Modifier.testTag("statistics-" + range)) { Text(stringResource(label)) }
             }
         } }
-        if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (state.loading) item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(48.dp)) } }
         if (state.error) item { Column {
             Text(stringResource(R.string.native_load_failed), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { model.loadStatistics() }) { Text(stringResource(R.string.native_refresh)) }
+            NativeTextButton(onClick = { model.loadStatistics() }) { Text(stringResource(R.string.native_refresh)) }
         } }
         val snapshot = state.snapshot
         if (snapshot != null) {
@@ -126,7 +127,7 @@ internal fun NativeStatistics(model: NativeViewModel) {
                 item { StatisticDimensions(R.string.native_stats_providers, snapshot.providers, quality = false) }
             }
             item { Text(stringResource(R.string.native_stats_storage, readableBytes(snapshot.databaseBytes))) }
-            item { OutlinedButton(enabled = !state.clearing, onClick = { confirmClear = true }) {
+            item { NativeOutlinedButton(enabled = !state.clearing, onClick = { confirmClear = true }) {
                 Text(stringResource(R.string.native_stats_clear))
             } }
         }
@@ -145,7 +146,7 @@ private fun StatisticMetric(label: Int, value: String) {
 @Composable
 private fun StatisticEntry(item: StatisticsEntity, kind: String, model: NativeViewModel) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = { model.navigate(NativeRoute(kind, item.id)) },
+        NativeTextButton(onClick = { model.navigate(NativeRoute(kind, item.id)) },
             enabled = item.providerId == "qqmusic" && item.id.isNotBlank(), modifier = Modifier.weight(1f)) {
             Column {
                 Text(item.title.ifBlank { item.id })

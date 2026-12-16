@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.layout.*
@@ -6,6 +8,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -48,8 +52,8 @@ internal fun AccountLibraryNotice(account: AccountUi, model: NativeViewModel) {
             "session-expired", "reauthentication-required" -> stringResource(R.string.native_library_reauth)
             else -> accountLabel(account.state, account.upstreamCode)
         })
-        if (account.state == "restoring-session" || account.loginPending) LinearProgressIndicator(Modifier.fillMaxWidth())
-        TextButton(onClick = { model.navigate(NativeRoute("account", providerId = route.providerId, profileId = route.profileId)) }) { Text(stringResource(R.string.native_account_settings)) }
+        if (account.state == "restoring-session" || account.loginPending) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+        NativeTextButton(onClick = { model.navigate(NativeRoute("account", providerId = route.providerId, profileId = route.profileId)) }) { Text(stringResource(R.string.native_account_settings)) }
     }
 }
 
@@ -73,26 +77,26 @@ internal fun PlaylistActions(model: NativeViewModel, route: NativeRoute, page: C
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (route.kind == "playlist" && summaries[route.id] != null && summary.text("ownership").isNotBlank()) Text(stringResource(NativeModels.ownershipLabel(summary.text("ownership"))))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (summary.canEdit("canRename")) OutlinedButton(enabled = write && !busy, onClick = { draft = summary.text("title"); renaming = true }) { Text(stringResource(R.string.native_rename_playlist)) }
-            if (summary.canEdit("canAddTracks")) OutlinedButton(enabled = write && !busy && player.current?.writable == true, onClick = { player.current?.let { model.mutatePlaylist("add", summary, track = it) } }) { Text(stringResource(R.string.native_add_current)) }
-            if (summary.canEdit("canRemoveTracks")) OutlinedButton(enabled = write && !busy && player.current?.writable == true, onClick = { confirmRemove = player.current }) { Text(stringResource(R.string.native_remove_current)) }
-            if (summary.canEdit("canDelete")) OutlinedButton(enabled = write && !busy, onClick = { confirmDelete = true }) { Text(stringResource(R.string.native_delete_playlist)) }
+            if (summary.canEdit("canRename")) NativeOutlinedButton(enabled = write && !busy, onClick = { draft = summary.text("title"); renaming = true }) { Text(stringResource(R.string.native_rename_playlist)) }
+            if (summary.canEdit("canAddTracks")) NativeOutlinedButton(enabled = write && !busy && player.current?.writable == true, onClick = { player.current?.let { model.mutatePlaylist("add", summary, track = it) } }) { Text(stringResource(R.string.native_add_current)) }
+            if (summary.canEdit("canRemoveTracks")) NativeOutlinedButton(enabled = write && !busy && player.current?.writable == true, onClick = { confirmRemove = player.current }) { Text(stringResource(R.string.native_remove_current)) }
+            if (summary.canEdit("canDelete")) NativeOutlinedButton(enabled = write && !busy, onClick = { confirmDelete = true }) { Text(stringResource(R.string.native_delete_playlist)) }
             if (summary.text("ownership") != "owned" && (route.providerId == "qqmusic" || write)) {
                 val collected = summary.text("ownership") == "collected"
-                OutlinedButton(enabled = !busy && (!account.authenticated || write), onClick = { model.mutatePlaylist("collect", summary, collected = !collected) }) {
+                NativeOutlinedButton(enabled = !busy && (!account.authenticated || write), onClick = { model.mutatePlaylist("collect", summary, collected = !collected) }) {
                     Text(stringResource(if (collected) R.string.native_uncollect_playlist else R.string.native_collect_playlist))
                 }
             }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         errors[route.id]?.let { Text(it.resolve(), color = MaterialTheme.colorScheme.error) }
     }
     if (renaming) NativeAlertDialog(onDismissRequest = { if (!busy) renaming = false }, title = { Text(stringResource(R.string.native_rename_playlist)) },
         text = { Column { OutlinedTextField(draft, { draft = it }, singleLine = true, enabled = !busy, isError = !validPlaylistTitle(draft))
             if (!validPlaylistTitle(draft)) Text(stringResource(R.string.native_title_rules), color = MaterialTheme.colorScheme.error)
             errors[route.id]?.let { Text(it.resolve(), color = MaterialTheme.colorScheme.error) } } },
-        confirmButton = { TextButton(enabled = !busy && validPlaylistTitle(draft), onClick = { model.mutatePlaylist("rename", summary, title = draft) }) { Text(stringResource(R.string.native_confirm)) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { renaming = false }) { Text(stringResource(R.string.native_cancel)) } })
+        confirmButton = { NativeTextButton(enabled = !busy && validPlaylistTitle(draft), onClick = { model.mutatePlaylist("rename", summary, title = draft) }) { Text(stringResource(R.string.native_confirm)) } },
+        dismissButton = { NativeTextButton(enabled = !busy, onClick = { renaming = false }) { Text(stringResource(R.string.native_cancel)) } })
     if (confirmDelete) Confirm(stringResource(R.string.native_confirm_delete_playlist, summary.text("title")), { confirmDelete = false }) { model.mutatePlaylist("delete", summary) }
     confirmRemove?.let { track -> Confirm(stringResource(R.string.native_confirm_remove_current, track.title), { confirmRemove = null }) { model.mutatePlaylist("remove", summary, track = track) } }
 }
@@ -109,20 +113,20 @@ internal fun AddToPlaylistDialog(model: NativeViewModel) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text(state.track.title) }
                 items(state.playlists, key = { it.id }) { playlist ->
-                    TextButton(enabled = playlist.id !in pending, onClick = { model.mutatePlaylist("add", playlist.json, track = state.track) }, modifier = Modifier.fillMaxWidth()) {
+                    NativeTextButton(enabled = playlist.id !in pending, onClick = { model.mutatePlaylist("add", playlist.json, track = state.track) }, modifier = Modifier.fillMaxWidth()) {
                         Text(playlist.title, Modifier.weight(1f))
-                        if (playlist.id in pending) CircularProgressIndicator(Modifier.size(20.dp))
+                        if (playlist.id in pending) CircularWavyProgressIndicator(Modifier.size(20.dp), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
                     }
                     errors[playlist.id]?.let { Text(it.resolve(), color = MaterialTheme.colorScheme.error) }
                 }
-                if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (state.loading) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
                 state.error?.let { error -> item { ErrorRetry(error, { model.loadPicker(reset = !state.loaded) }) } }
-                if (state.stale) item { Text(stringResource(R.string.native_stale)); TextButton(onClick = { model.loadPicker(reset = true) }) { Text(stringResource(R.string.native_refresh)) } }
+                if (state.stale) item { Text(stringResource(R.string.native_stale)); NativeTextButton(onClick = { model.loadPicker(reset = true) }) { Text(stringResource(R.string.native_refresh)) } }
                 if (!state.loading && state.error == null && state.playlists.isEmpty() && state.cursor == null) item { Text(stringResource(R.string.native_no_writable_playlists)) }
                 if (state.cursor != null && !state.loading && state.error == null) item {
                     LaunchedEffect(state.cursor) { model.loadPicker() }
-                    TextButton(onClick = { model.loadPicker() }) { Text(stringResource(R.string.native_load_more)) }
+                    NativeTextButton(onClick = { model.loadPicker() }) { Text(stringResource(R.string.native_load_more)) }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { model.closePicker() }) { Text(stringResource(R.string.native_cancel)) } })
+        }, confirmButton = { NativeTextButton(onClick = { model.closePicker() }) { Text(stringResource(R.string.native_cancel)) } })
 }

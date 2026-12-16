@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import android.text.TextUtils
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,11 +19,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.util.Locale
+import kotlinx.coroutines.flow.drop
 import org.json.JSONArray
 import org.json.JSONObject
 import org.yaqmc.android.R
@@ -79,7 +81,7 @@ internal fun PluginSettingsDialog(record: JSONObject, state: NativePluginState, 
 
     NativeAlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.native_plugin_settings)) }, text = {
         LazyColumn(Modifier.heightIn(max = 440.dp).testTag("plugin-settings-list"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
             state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
             if (settings != null) for (groupId in listOf("") + groups.keys) {
                 val fields = grouped[groupId].orEmpty()
@@ -87,7 +89,7 @@ internal fun PluginSettingsDialog(record: JSONObject, state: NativePluginState, 
                 val group = groups[groupId]
                 val collapsed = groupStates[groupId] ?: (group?.optBoolean("collapsed") == true)
                 if (group != null) item {
-                    TextButton(onClick = { groupStates[groupId] = !collapsed }) { Text(schema.label(group), style = MaterialTheme.typography.titleSmall) }
+                    NativeTextButton(onClick = { groupStates[groupId] = !collapsed }) { Text(schema.label(group), style = MaterialTheme.typography.titleSmall) }
                     group.text("description").takeIf(String::isNotBlank)?.let { Text(schema.text(it), style = MaterialTheme.typography.bodySmall) }
                 }
                 if (!collapsed) items(fields, key = { it.text("id") }) { field ->
@@ -105,7 +107,7 @@ internal fun PluginSettingsDialog(record: JSONObject, state: NativePluginState, 
                                 Text(stringResource(R.string.native_plugin_setting_inherited, shown), style = MaterialTheme.typography.bodySmall)
                             }
                         } else if (!field.optBoolean("required")) {
-                            TextButton(onClick = { changes[id] = JSONObject.NULL }, enabled = enabled) {
+                            NativeTextButton(onClick = { changes[id] = JSONObject.NULL }, enabled = enabled) {
                                 Text(stringResource(R.string.native_plugin_setting_inherit))
                             }
                         }
@@ -118,7 +120,7 @@ internal fun PluginSettingsDialog(record: JSONObject, state: NativePluginState, 
             }
         }
     }, confirmButton = {
-        TextButton(enabled = enabled && changes.isNotEmpty(), modifier = Modifier.testTag("plugin-settings-save"), onClick = {
+        NativeTextButton(enabled = enabled && changes.isNotEmpty(), modifier = Modifier.testTag("plugin-settings-save"), onClick = {
             val patch = JSONObject()
             changes.forEach { (id, value) ->
                 val type = schema.byId[id]?.text("type")
@@ -126,7 +128,7 @@ internal fun PluginSettingsDialog(record: JSONObject, state: NativePluginState, 
             }
             save(patch)
         }) { Text(stringResource(R.string.native_plugin_save)) }
-    }, dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
+    }, dismissButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @Composable
@@ -146,22 +148,32 @@ private fun PluginSettingControl(
             val selections = (value as? JSONArray).settingStrings().toSet()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 schema.options(field).forEach { (key, name) ->
-                    FilterChip(selected = !inherited && if (type == "select") value == key else key in selections,
-                        onClick = { edit(if (type == "select") key else JSONArray((if (key in selections) selections - key else selections + key).toList())) },
-                        enabled = enabled, label = { Text(name) }, modifier = Modifier.testTag("plugin-setting-$id-$key"))
+                    NativeToggleButton(
+                        checked = !inherited && if (type == "select") value == key else key in selections,
+                        onCheckedChange = { edit(if (type == "select") key else JSONArray((if (key in selections) selections - key else selections + key).toList())) },
+                        enabled = enabled, modifier = Modifier.testTag("plugin-setting-$id-$key"),
+                    ) { Text(name) }
                 }
             }
         }
         "slider" -> Column {
             val min = field.optDouble("min", 0.0).toFloat()
             val max = field.optDouble("max", 100.0).toFloat().coerceAtLeast(min)
+            val current = ((value as? Number)?.toFloat() ?: min).coerceIn(min, max)
+            val state = remember(min, max) { SliderState(value = current, steps = 0, trackRange = min..max) }
+            LaunchedEffect(current) { if (!state.isDragging) state.value = current }
             Text(label)
-            Slider(((value as? Number)?.toFloat() ?: min).coerceIn(min, max), { edit(it.toDouble()) },
-                enabled = enabled && max > min, valueRange = min..max)
+            Slider(state = state, onValueChange = { edit(it.toDouble()) }, enabled = enabled && max > min, modifier = Modifier.fillMaxWidth())
         }
-        else -> OutlinedTextField(value?.toString().orEmpty(), edit, label = { Text(label) }, enabled = enabled,
-            singleLine = true, visualTransformation = if (field.isSecretSetting()) PasswordVisualTransformation() else VisualTransformation.None,
-            modifier = Modifier.fillMaxWidth().testTag("plugin-setting-$id"))
+        else -> if (field.isSecretSetting()) {
+            val state = rememberTextFieldState(initialText = value?.toString().orEmpty())
+            LaunchedEffect(state) {
+                snapshotFlow { state.text.toString() }.drop(1).collect { edit(it) }
+            }
+            OutlinedSecureTextField(state = state, label = { Text(label) }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth().testTag("plugin-setting-$id"))
+        } else OutlinedTextField(value?.toString().orEmpty(), edit, label = { Text(label) }, enabled = enabled,
+            singleLine = true, modifier = Modifier.fillMaxWidth().testTag("plugin-setting-$id"))
     }
 }
 
@@ -207,5 +219,5 @@ private fun PluginSettingPreview(pluginId: String, id: String, value: Any?, css:
             view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         }
     })
-    TextButton(onClick = { replay++ }) { Text(stringResource(R.string.native_plugin_setting_replay)) }
+    NativeTextButton(onClick = { replay++ }) { Text(stringResource(R.string.native_plugin_setting_replay)) }
 }

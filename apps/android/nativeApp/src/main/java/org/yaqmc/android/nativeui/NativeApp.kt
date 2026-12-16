@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import android.app.Activity
@@ -27,8 +29,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -90,7 +92,7 @@ internal fun NativeApp(model: NativeViewModel, login: (String) -> Unit, share: (
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @UnstableApi
 @Composable
 private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: (Track, SongShareKind) -> Unit, reportDrawn: () -> Unit,
@@ -158,7 +160,12 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
     val roots = nativeRootDestinations.map { it to titleFor(it).resolve() }
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     BackHandler(route.kind != "home") { if (!model.back()) model.navigate(NativeRoute(), root = true) }
-    MaterialTheme(colorScheme = colors, typography = typography, shapes = pluginShapes(MaterialTheme.shapes, pluginContributions)) {
+    MaterialExpressiveTheme(
+        colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
+        typography = typography,
+        shapes = pluginShapes(MaterialTheme.shapes, pluginContributions),
+    ) {
         CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
         val snack = remember { SnackbarHostState() }
         val messageText = message?.resolve()
@@ -195,7 +202,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                     }
                     to > from -> slideInVertically(tween(320)) { it } togetherWith
                         ExitTransition.KeepUntilTransitionsFinished
-                    to < from -> EnterTransition.None togetherWith slideOutVertically(tween(280)) { it }
+                    to < from -> EnterTransition.None togetherWith slideOutVertically(tween(240)) { it }
                     else -> EnterTransition.None togetherWith ExitTransition.None
                 }).apply { targetContentZIndex = to.toFloat() }
             }) { destination ->
@@ -261,8 +268,8 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                         playerOrigin = destination
                         model.openPlayer()
                     }, sharedArtwork = sharedArtwork, movingCover = movingCover)
-                    if (!wide) NavigationBar(modifier = Modifier.pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
-                        NavigationBarItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
+                    if (!wide) ShortNavigationBar(modifier = Modifier.pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
+                        ShortNavigationBarItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
                             icon = { NavIcon(kind, label) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$kind"))
                     } }
                 }
@@ -386,7 +393,7 @@ private fun NavIcon(kind: String, label: String) = Icon(when (kind) {
 
 @Composable
 internal fun Artwork(source: Any?, modifier: Modifier = Modifier, homeArtworkViewport: HomeArtworkViewport? = null, movingCover: CoilImage? = null) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         Text("♫", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         val timing = if (homeArtworkViewport != null && source != null) remember(homeArtworkViewport, source) {
             homeArtworkViewport.takeUnless { it.complete }?.let(::HomeArtworkDraw)
@@ -410,7 +417,7 @@ internal fun Artwork(source: Any?, modifier: Modifier = Modifier, homeArtworkVie
 @UnstableApi
 @Composable
 internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Unit, homeArtworkViewport: HomeArtworkViewport? = null, enabled: Boolean = true, play: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = play).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(enabled = enabled, onClick = play).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(track.artworkImage, Modifier.size(48.dp), homeArtworkViewport)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -433,11 +440,13 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
     val route by model.route.collectAsStateWithLifecycle()
     LaunchedEffect(route.providerId, route.profileId) { model.refreshAccount(); model.loadLoginMethods() }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var quickActions by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("account-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (account.avatar.isBlank()) Icon(Icons.Default.AccountCircle, null, Modifier.size(56.dp))
-                else AsyncImage(account.avatar, null, Modifier.size(56.dp).clip(RoundedCornerShape(28.dp)), contentScale = ContentScale.Crop)
+                else AsyncImage(account.avatar, null, Modifier.size(56.dp).clip(MaterialShapes.Circle.toShape()), contentScale = ContentScale.Crop)
                 Spacer(Modifier.width(16.dp))
                 Column { Text(account.nickname.ifBlank { stringResource(R.string.native_guest) }, style = MaterialTheme.typography.titleLarge); Text(accountLabel(account.state, account.upstreamCode), style = MaterialTheme.typography.bodySmall) }
             }
@@ -446,34 +455,57 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (account.state != "authenticated") {
                     if (route.providerId == "qqmusic") {
-                    Button(enabled = !busy && !account.loginPending, onClick = { login("qq") }) { Text(stringResource(R.string.native_qq_login)) }
-                    OutlinedButton(enabled = !busy && !account.loginPending, onClick = { login("wechat") }) { Text(stringResource(R.string.native_wechat_login)) }
-                    } else methods.forEach { method -> Button(enabled = !busy && !account.loginPending, onClick = { login(method.text("id")) }) { Text(method.text("label")) } }
+                    NativeButton(enabled = !busy && !account.loginPending, onClick = { login("qq") }) { Text(stringResource(R.string.native_qq_login)) }
+                    NativeOutlinedButton(enabled = !busy && !account.loginPending, onClick = { login("wechat") }) { Text(stringResource(R.string.native_wechat_login)) }
+                    } else methods.forEach { method -> NativeButton(enabled = !busy && !account.loginPending, onClick = { login(method.text("id")) }) { Text(method.text("label")) } }
                 }
             }
         }
         item { AccountMembership(account) }
-        item { TextButton(enabled = !busy, onClick = { model.refreshAccountSession() }) { Text(stringResource(R.string.native_refresh_account)) } }
-        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (account.qr.isNotBlank()) item {
             val qr = remember(account.qr) { runCatching { Base64.decode(account.qr.substringAfter(','), Base64.DEFAULT) }.getOrNull() }
             AsyncImage(qr, stringResource(R.string.native_login_qr), Modifier.size(220.dp).background(Color.White))
             Text(stringResource(R.string.native_scan_hint))
             account.expiresAt?.let { Text(stringResource(R.string.native_qr_expires, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, LocalConfiguration.current.locales[0]).format(java.util.Date(it)))) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !busy, onClick = { login("qq") }) { Text(stringResource(R.string.native_open_official)) }
-                TextButton(enabled = !busy, onClick = { model.refreshQr() }) { Text(stringResource(R.string.native_refresh_qr)) }
+                NativeTextButton(enabled = !busy, onClick = { login("qq") }) { Text(stringResource(R.string.native_open_official)) }
+                NativeTextButton(enabled = !busy, onClick = { model.refreshQr() }) { Text(stringResource(R.string.native_refresh_qr)) }
             }
         }
-        if (account.loginPending) item { TextButton(enabled = !busy, onClick = { model.cancelLogin() }) { Text(stringResource(R.string.native_cancel_login)) } }
-        if (account.authenticated) item { TextButton(enabled = !busy, onClick = { confirmSignOut = true }) { Text(stringResource(R.string.native_sign_out)) } }
+    }
+    FloatingActionButtonMenu(
+        expanded = quickActions,
+        button = {
+            ToggleFloatingActionButton(checked = quickActions, onCheckedChange = { quickActions = it }, modifier = Modifier.testTag("account-quick-actions")) {
+                Icon(Icons.Default.MoreVert, stringResource(R.string.native_account_quick_actions))
+            }
+        },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+    ) {
+        FloatingActionButtonMenuItem(
+            onClick = { quickActions = false; model.refreshAccountSession() },
+            text = { Text(stringResource(R.string.native_refresh_account)) },
+            icon = { Icon(Icons.Default.Refresh, null) },
+        )
+        if (account.loginPending) FloatingActionButtonMenuItem(
+            onClick = { quickActions = false; model.cancelLogin() },
+            text = { Text(stringResource(R.string.native_cancel_login)) },
+            icon = { Icon(Icons.Default.Close, null) },
+        )
+        if (account.authenticated) FloatingActionButtonMenuItem(
+            onClick = { quickActions = false; confirmSignOut = true },
+            text = { Text(stringResource(R.string.native_sign_out)) },
+            icon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) },
+        )
+    }
     }
     if (confirmSignOut) Confirm(stringResource(R.string.native_confirm_sign_out), { confirmSignOut = false }) { model.signOut() }
 }
 
 @Composable
 internal fun Confirm(title: String, close: () -> Unit, confirm: () -> Unit) {
-    NativeAlertDialog(onDismissRequest = close, title = { Text(title) }, confirmButton = { TextButton(onClick = { close(); confirm() }) { Text(stringResource(R.string.native_confirm)) } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
+    NativeAlertDialog(onDismissRequest = close, title = { Text(title) }, confirmButton = { NativeTextButton(onClick = { close(); confirm() }) { Text(stringResource(R.string.native_confirm)) } }, dismissButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
 }
 
 @Composable

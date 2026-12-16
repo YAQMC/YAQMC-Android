@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,7 +53,7 @@ private fun PresetLayerMoveHandle(
             NativeLyricHeaderLayer.Lyrics -> "preset-lyrics-move"
             NativeLyricHeaderLayer.Transport -> "preset-transport-move"
         })
-        .clip(RoundedCornerShape(8.dp))
+        .clip(MaterialTheme.shapes.small)
         .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.92f))
         .semantics { contentDescription = label }
         .pointerInput(layer, widthPixels, heightPixels) {
@@ -123,7 +122,7 @@ internal fun NativeLyricPresetPreview(
             (if (horizontal) maxWidth * displayedFraction else maxWidth).toPx()
         }.coerceAtLeast(1f)
         Surface(Modifier.fillMaxSize().testTag("lyric-preset-preview"),
-            shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
             val title = stringResource(R.string.native_preset_sample_title)
             val artist = stringResource(R.string.native_preset_sample_artist)
             val sample = stringResource(R.string.native_preset_sample_lyric)
@@ -150,7 +149,7 @@ internal fun NativeLyricPresetPreview(
                 Box(modifier.zIndex(displayed.headerZ(NativeLyricHeaderLayer.Artwork))
                     .testTag("preset-artwork-preview")) {
                     Box(Modifier.size((66f * displayed.artworkScale).dp)
-                        .clip(if (displayed.layout == "vinyl") CircleShape else RoundedCornerShape(8.dp))
+                        .clip(if (displayed.layout == "vinyl") CircleShape else MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center) {
                         Text("♫", color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -162,7 +161,7 @@ internal fun NativeLyricPresetPreview(
                     // 预览手柄复用实际播放器的 artworkScale，不引入第二套布局状态。
                     Box(Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp).size(28.dp)
                         .testTag("preset-artwork-resize")
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f))
                         .semantics { contentDescription = resizeLabel }
                         .pointerInput(artworkAxisPixels) {
@@ -240,7 +239,7 @@ internal fun NativeLyricPresetPreview(
                 else maxHeight * displayedFraction - handleHeight / 2f
             Box(Modifier.offset(x = x, y = y).size(handleWidth, handleHeight)
                 .testTag("preset-divider-handle")
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f))
                 .semantics { contentDescription = dragHint }
                 .pointerInput(horizontal, axisPixels) {
@@ -286,20 +285,18 @@ internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: 
             Text(stringResource(R.string.native_preset_select), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (nativeBuiltinLyricPresets + settings.normalized().custom).forEach { preset ->
-                    FilterChip(settings.selectedId == preset.id, onClick = { change(settings.select(preset.id)) },
-                        label = { Text(nativePresetName(preset)) }, modifier = Modifier.testTag("preset-${preset.id}"))
+                    NativeToggleButton(checked = settings.selectedId == preset.id, onCheckedChange = { change(settings.select(preset.id)) },
+                        modifier = Modifier.testTag("preset-${preset.id}")) { Text(nativePresetName(preset)) }
                 }
             }
         }
         item {
             Text(stringResource(R.string.native_preset_preview_mode), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!previewWide, onClick = { previewWide = false },
-                    label = { Text(stringResource(R.string.native_preset_preview_device)) },
-                    modifier = Modifier.testTag("preset-preview-device"))
-                FilterChip(previewWide, onClick = { previewWide = true },
-                    label = { Text(stringResource(R.string.native_preset_preview_wide)) },
-                    modifier = Modifier.testTag("preset-preview-wide"))
+                NativeToggleButton(checked = !previewWide, onCheckedChange = { previewWide = false },
+                    modifier = Modifier.testTag("preset-preview-device")) { Text(stringResource(R.string.native_preset_preview_device)) }
+                NativeToggleButton(checked = previewWide, onCheckedChange = { previewWide = true },
+                    modifier = Modifier.testTag("preset-preview-wide")) { Text(stringResource(R.string.native_preset_preview_wide)) }
             }
         }
         item {
@@ -310,11 +307,11 @@ internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: 
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { edits = edits.undo() }, enabled = edits.undoSteps.isNotEmpty(),
+                NativeOutlinedButton(onClick = { edits = edits.undo() }, enabled = edits.undoSteps.isNotEmpty(),
                     modifier = Modifier.testTag("preset-undo")) {
                     Text(stringResource(R.string.native_preset_undo))
                 }
-                OutlinedButton(onClick = { edits = edits.redo() }, enabled = edits.redoSteps.isNotEmpty(),
+                NativeOutlinedButton(onClick = { edits = edits.redo() }, enabled = edits.redoSteps.isNotEmpty(),
                     modifier = Modifier.testTag("preset-redo")) {
                     Text(stringResource(R.string.native_preset_redo))
                 }
@@ -368,28 +365,28 @@ internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: 
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { change(settings.save(draft)) }, enabled = draft.normalized() != active,
+                NativeButton(onClick = { change(settings.save(draft)) }, enabled = draft.normalized() != active,
                     modifier = Modifier.testTag("preset-save")) {
                     Text(stringResource(R.string.native_preset_apply))
                 }
-                OutlinedButton(onClick = { edits = NativeLyricPresetEditHistory(active) },
+                NativeOutlinedButton(onClick = { edits = NativeLyricPresetEditHistory(active) },
                     enabled = draft != active, modifier = Modifier.testTag("preset-cancel")) {
                     Text(stringResource(R.string.native_cancel))
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
+                NativeOutlinedButton(onClick = {
                     change(settings.duplicate("custom.${UUID.randomUUID()}", activeName + " " + copyLabel))
                 }, enabled = settings.custom.size < 24, modifier = Modifier.testTag("preset-duplicate")) {
                     Text(stringResource(R.string.native_preset_duplicate))
                 }
                 if (builtin && active.id in settings.overrides) {
-                    OutlinedButton(onClick = { change(settings.reset()) },
+                    NativeOutlinedButton(onClick = { change(settings.reset()) },
                         modifier = Modifier.testTag("preset-reset")) {
                         Text(stringResource(R.string.native_preset_reset))
                     }
                 }
-                if (!builtin) OutlinedButton(onClick = { confirmDelete = true },
+                if (!builtin) NativeOutlinedButton(onClick = { confirmDelete = true },
                     modifier = Modifier.testTag("preset-delete")) {
                     Text(stringResource(R.string.native_preset_delete))
                 }
@@ -400,13 +397,13 @@ internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: 
         title = { Text(stringResource(R.string.native_preset_delete)) },
         text = { Text(nativePresetName(active)) },
         confirmButton = {
-            TextButton(onClick = { change(settings.deleteCustom()); confirmDelete = false },
+            NativeTextButton(onClick = { change(settings.deleteCustom()); confirmDelete = false },
                 modifier = Modifier.testTag("preset-confirm-delete")) {
                 Text(stringResource(R.string.native_preset_delete))
             }
         },
         dismissButton = {
-            TextButton(onClick = { confirmDelete = false }, modifier = Modifier.testTag("preset-cancel-delete")) {
+            NativeTextButton(onClick = { confirmDelete = false }, modifier = Modifier.testTag("preset-cancel-delete")) {
                 Text(stringResource(R.string.native_cancel))
             }
         })

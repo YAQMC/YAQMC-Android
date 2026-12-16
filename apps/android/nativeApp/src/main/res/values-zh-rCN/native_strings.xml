@@ -91,6 +91,8 @@
     <string name="native_sleep_cancel">关闭定时</string>
     <string name="native_sleep_failed">睡眠定时更新失败</string>
     <string name="native_queue_count">播放队列 · %1$d</string>
+    <string name="native_queue_open_player">打开播放器</string>
+    <string name="native_account_quick_actions">快捷操作</string>
     <string name="native_select_song">选择一首歌曲开始播放</string>
     <string name="native_progress">播放进度</string>
     <string name="native_shuffle">随机播放</string>

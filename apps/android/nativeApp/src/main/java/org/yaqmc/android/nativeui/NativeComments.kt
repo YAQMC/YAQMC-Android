@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.layout.*
@@ -50,11 +52,18 @@ internal fun NativeComments(model: NativeViewModel, route: NativeRoute) {
         item {
             Text(route.query, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (parent != null) TextButton(onClick = { parent = null }) { Text(stringResource(R.string.native_comments_back)) }
-                else listOf("hot" to R.string.native_comments_hot, "new" to R.string.native_comments_new).filter { (id, _) ->
-                    val sorts = page?.optJSONArray("supportedSorts")
-                    sorts == null || (0 until sorts.length()).any { sorts.optString(it) == id }
-                }.forEach { (id, label) -> FilterChip(sort == id, onClick = { sort = id }, enabled = !loading, label = { Text(stringResource(label)) }) }
+                if (parent != null) NativeTextButton(onClick = { parent = null }) { Text(stringResource(R.string.native_comments_back)) }
+                else {
+                    val sorts = listOf("hot" to R.string.native_comments_hot, "new" to R.string.native_comments_new).filter { (id, _) ->
+                        val supported = page?.optJSONArray("supportedSorts")
+                        supported == null || (0 until supported.length()).any { supported.optString(it) == id }
+                    }.map { (id, label) -> id to stringResource(label) }
+                    if (sorts.isNotEmpty()) ButtonGroup(overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) }) {
+                        sorts.forEach { (id, label) ->
+                            toggleableItem(checked = sort == id, label = label, onCheckedChange = { sort = id }, enabled = !loading)
+                        }
+                    }
+                }
             }
             parent?.let { Text(it.text("content"), style = MaterialTheme.typography.bodyMedium) }
         }
@@ -67,17 +76,17 @@ internal fun NativeComments(model: NativeViewModel, route: NativeRoute) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.native_comments_likes, comment.optLong("likedCount")), style = MaterialTheme.typography.labelMedium)
                         if (parent == null && page?.optBoolean("repliesSupported") == true && comment.optLong("replyCount") > 0) {
-                            TextButton(onClick = { parent = comment }) { Text(stringResource(R.string.native_comments_replies, comment.optLong("replyCount"))) }
+                            NativeTextButton(onClick = { parent = comment }) { Text(stringResource(R.string.native_comments_replies, comment.optLong("replyCount"))) }
                         }
                     }
                 }
             }
         }
-        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        error?.let { item { Text(it.resolve(), color = MaterialTheme.colorScheme.error); TextButton(onClick = { revision++ }) { Text(stringResource(R.string.native_retry)) } } }
+        if (loading) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
+        error?.let { item { Text(it.resolve(), color = MaterialTheme.colorScheme.error); NativeTextButton(onClick = { revision++ }) { Text(stringResource(R.string.native_retry)) } } }
         if (!loading && error == null && rows.isEmpty()) item { Text(stringResource(R.string.native_comments_empty)) }
         page?.text("nextCursor")?.takeIf(String::isNotBlank)?.let { next -> item {
-            TextButton(enabled = !loading, onClick = { cursor = next; revision++ }) { Text(stringResource(R.string.native_plugin_load_more)) }
+            NativeTextButton(enabled = !loading, onClick = { cursor = next; revision++ }) { Text(stringResource(R.string.native_plugin_load_more)) }
         } }
     }
 }
