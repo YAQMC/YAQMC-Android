@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -394,7 +395,7 @@ private fun SearchEntry(model: NativeViewModel) {
     Row(
         Modifier.fillMaxWidth().padding(end = 8.dp)
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable { model.search("") }
             .testTag("search-entry")
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -415,7 +416,7 @@ private fun NavIcon(kind: String, label: String) = Icon(when (kind) {
 
 @Composable
 internal fun Artwork(source: Any?, modifier: Modifier = Modifier, homeArtworkViewport: HomeArtworkViewport? = null, movingCover: CoilImage? = null) {
-    Box(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         Text("♫", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         val timing = if (homeArtworkViewport != null && source != null) remember(homeArtworkViewport, source) {
             homeArtworkViewport.takeUnless { it.complete }?.let(::HomeArtworkDraw)
@@ -445,7 +446,7 @@ internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Un
             Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
             NativePluginSongBadges(model, track)
             Text(listOf(track.artists, track.album).filter(String::isNotBlank).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(formatTime(track.duration), style = MaterialTheme.typography.labelSmall)
@@ -465,71 +466,75 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
         ?.optJSONObject("capabilities")?.optBoolean("account", true) != false
     LaunchedEffect(route.providerId, route.profileId) { model.refreshAccount(); model.loadLoginMethods() }
     var confirmSignOut by remember { mutableStateOf(false) }
-    var quickActions by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize().testTag("account-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    var profileMenu by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize().testTag("account-list"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (account.avatar.isBlank()) Icon(Icons.Default.AccountCircle, null, Modifier.size(56.dp))
-                else AsyncImage(account.avatar, null, Modifier.size(56.dp).clip(MaterialShapes.Circle.toShape()), contentScale = ContentScale.Crop)
-                Spacer(Modifier.width(16.dp))
-                Column { Text(account.nickname.ifBlank { stringResource(R.string.native_guest) }, style = MaterialTheme.typography.titleLarge); Text(accountLabel(account.state, account.upstreamCode), style = MaterialTheme.typography.bodySmall) }
-            }
-        }
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (account.state != "authenticated") {
-                    if (route.providerId == "qqmusic") {
-                    NativeButton(enabled = !busy && !account.loginPending, onClick = { login("qq") }) { Text(stringResource(R.string.native_qq_login)) }
-                    NativeOutlinedButton(enabled = !busy && !account.loginPending, onClick = { login("wechat") }) { Text(stringResource(R.string.native_wechat_login)) }
-                    } else methods.forEach { method -> NativeButton(enabled = !busy && !account.loginPending, onClick = { login(method.text("id")) }) { Text(method.text("label")) } }
+            Box {
+                Surface(onClick = { profileMenu = true }, modifier = Modifier.fillMaxWidth().testTag("account-profile"),
+                    shape = MaterialTheme.shapes.largeIncreased,
+                    color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (account.avatar.isBlank()) Icon(Icons.Default.AccountCircle, null, Modifier.size(64.dp))
+                        else AsyncImage(account.avatar, null, Modifier.size(64.dp).clip(MaterialShapes.Circle.toShape()), contentScale = ContentScale.Crop)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(account.nickname.ifBlank { stringResource(R.string.native_guest) }, style = MaterialTheme.typography.titleLarge)
+                            Text(accountLabel(account.state, account.upstreamCode), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                val profileActions = mutableListOf<Triple<String, ImageVector?, () -> Unit>>()
+                profileActions += Triple(stringResource(R.string.native_refresh_account), Icons.Default.Refresh) { model.refreshAccountSession() }
+                if (account.loginPending) profileActions += Triple(stringResource(R.string.native_cancel_login), Icons.Default.Close) { model.cancelLogin() }
+                if (account.authenticated) profileActions += Triple(stringResource(R.string.native_sign_out), Icons.AutoMirrored.Filled.ExitToApp) { confirmSignOut = true }
+                NativeMenuPopup(profileMenu, { profileMenu = false }) {
+                    NativeMenuGroup(0, 1) {
+                        profileActions.forEachIndexed { index, (label, icon, action) ->
+                            NativeMenuItem(label, { profileMenu = false; action() }, index, profileActions.size,
+                                leadingIcon = icon?.let { vector -> { Icon(vector, null, Modifier.size(MenuDefaults.LeadingIconSize)) } })
+                        }
+                    }
                 }
             }
         }
-        item { AccountMembership(account) }
+        if (account.state != "authenticated") item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (route.providerId == "qqmusic") {
+                    NativeButton(enabled = !busy && !account.loginPending, onClick = { login("qq") }) { Text(stringResource(R.string.native_qq_login)) }
+                    NativeOutlinedButton(enabled = !busy && !account.loginPending, onClick = { login("wechat") }) { Text(stringResource(R.string.native_wechat_login)) }
+                } else methods.forEach { method -> NativeButton(enabled = !busy && !account.loginPending, onClick = { login(method.text("id")) }) { Text(method.text("label")) } }
+            }
+        }
+        if (account.identity.isNotBlank() || account.entitlement != null) item { AccountMembership(account) }
         if (supportsAccount) item {
-            Column {
+            NativeSettingsGroup {
                 NativeSettingRow(stringResource(R.string.native_recent), tag = "account-recent") { model.openLibrary("recent") }
+                NativeSettingsDivider()
                 NativeSettingRow(stringResource(R.string.native_statistics), tag = "account-statistics") { model.navigate(NativeRoute("statistics")) }
             }
         }
         if (busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (account.qr.isNotBlank()) item {
             val qr = remember(account.qr) { runCatching { Base64.decode(account.qr.substringAfter(','), Base64.DEFAULT) }.getOrNull() }
-            AsyncImage(qr, stringResource(R.string.native_login_qr), Modifier.size(220.dp).background(Color.White))
-            Text(stringResource(R.string.native_scan_hint))
-            account.expiresAt?.let { Text(stringResource(R.string.native_qr_expires, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, LocalConfiguration.current.locales[0]).format(java.util.Date(it)))) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NativeTextButton(enabled = !busy, onClick = { login("qq") }) { Text(stringResource(R.string.native_open_official)) }
-                NativeTextButton(enabled = !busy, onClick = { model.refreshQr() }) { Text(stringResource(R.string.native_refresh_qr)) }
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.largeIncreased,
+                color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AsyncImage(qr, stringResource(R.string.native_login_qr),
+                        Modifier.size(220.dp).clip(MaterialTheme.shapes.large).background(Color.White).padding(8.dp))
+                    Text(stringResource(R.string.native_scan_hint), style = MaterialTheme.typography.bodyMedium)
+                    account.expiresAt?.let { Text(stringResource(R.string.native_qr_expires,
+                        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, LocalConfiguration.current.locales[0]).format(java.util.Date(it))),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NativeTextButton(enabled = !busy, onClick = { login("qq") }) { Text(stringResource(R.string.native_open_official)) }
+                        NativeTextButton(enabled = !busy, onClick = { model.refreshQr() }) { Text(stringResource(R.string.native_refresh_qr)) }
+                    }
+                }
             }
         }
-    }
-    FloatingActionButtonMenu(
-        expanded = quickActions,
-        button = {
-            ToggleFloatingActionButton(checked = quickActions, onCheckedChange = { quickActions = it }, modifier = Modifier.testTag("account-quick-actions")) {
-                Icon(Icons.Default.MoreVert, stringResource(R.string.native_account_quick_actions))
-            }
-        },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-    ) {
-        FloatingActionButtonMenuItem(
-            onClick = { quickActions = false; model.refreshAccountSession() },
-            text = { Text(stringResource(R.string.native_refresh_account)) },
-            icon = { Icon(Icons.Default.Refresh, null) },
-        )
-        if (account.loginPending) FloatingActionButtonMenuItem(
-            onClick = { quickActions = false; model.cancelLogin() },
-            text = { Text(stringResource(R.string.native_cancel_login)) },
-            icon = { Icon(Icons.Default.Close, null) },
-        )
-        if (account.authenticated) FloatingActionButtonMenuItem(
-            onClick = { quickActions = false; confirmSignOut = true },
-            text = { Text(stringResource(R.string.native_sign_out)) },
-            icon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) },
-        )
-    }
     }
     if (confirmSignOut) Confirm(stringResource(R.string.native_confirm_sign_out), { confirmSignOut = false }) { model.signOut() }
 }

@@ -107,50 +107,74 @@ internal fun NativeDiagnostics(model: NativeViewModel) {
     val idle = !state.busy && !state.loading && !upload.busy
     LaunchedEffect(Unit) { model.loadDiagnostics() }
     LazyColumn(Modifier.fillMaxSize().testTag("diagnostics-list"),
-        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (state.loading || state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
-        if (state.error) item { Column {
-            Text(stringResource(R.string.native_load_failed), color = MaterialTheme.colorScheme.error)
-            NativeTextButton(onClick = model::loadDiagnostics, enabled = idle) { Text(stringResource(R.string.native_refresh)) }
-        } }
-        item { NativeButton(onClick = { model.navigate(NativeRoute("issue-report")) }) {
-            Text(stringResource(R.string.native_diag_report_issue))
-        } }
-        item { DiagnosticUploadControls(upload, idle, onOpen = { confirmUpload = true }, onRetry = model::retryDiagnosticBundle) }
-        item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.native_diag_log_level), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.native_diag_log_hint), style = MaterialTheme.typography.bodyMedium)
-        } }
-        item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NativeLogDetail.entries.forEach { detail ->
-                NativeToggleButton(checked = state.logLevel == detail.key, onCheckedChange = { model.setDiagnosticsLevel(detail.key) },
-                    enabled = idle, modifier = Modifier.testTag("diagnostics-level-" + detail.key)) { Text(stringResource(detail.label)) }
+        if (state.error) item {
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                Text(stringResource(R.string.native_load_failed), color = MaterialTheme.colorScheme.error)
+                NativeTextButton(onClick = model::loadDiagnostics, enabled = idle) { Text(stringResource(R.string.native_refresh)) }
             }
-        } }
-        item { NativeOutlinedButton(onClick = { model.shareDiagnosticBundle(context) }, enabled = idle) {
-            Text(stringResource(R.string.native_diag_export))
-        } }
-        item { NativeOutlinedButton(onClick = { confirmClear = true }, enabled = idle) {
-            Text(stringResource(R.string.native_diag_clear_logs))
-        } }
-        item { Text(stringResource(R.string.native_diag_recent_errors), style = MaterialTheme.typography.titleMedium) }
-        state.lastExit?.let { exit -> item {
-            val reason = when (exit.reason) {
-                "native-crash" -> R.string.native_diag_exit_native_crash
-                "anr" -> R.string.native_diag_exit_anr
-                "initialization-failure" -> R.string.native_diag_exit_startup
-                else -> R.string.native_diag_exit_crash
-            }
-            val locale = LocalConfiguration.current.locales[0]
-            val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(exit.timeMs))
-            Text(stringResource(R.string.native_diag_last_exit, stringResource(reason), time),
-                style = MaterialTheme.typography.bodyMedium)
-        } }
-        if (state.recentErrors.isEmpty() && state.lastExit == null && !state.loading && !state.error) {
-            item { Text(stringResource(R.string.native_diag_no_errors)) }
         }
-        items(state.recentErrors.size) { index ->
-            Text(state.recentErrors[index], style = MaterialTheme.typography.bodySmall)
+        item {
+            NativeSettingsGroup {
+                NativeSettingsBlock {
+                    NativeButton(onClick = { model.navigate(NativeRoute("issue-report")) }) {
+                        Text(stringResource(R.string.native_diag_report_issue))
+                    }
+                    DiagnosticUploadControls(upload, idle, onOpen = { confirmUpload = true }, onRetry = model::retryDiagnosticBundle)
+                }
+            }
+        }
+        item {
+            NativeSettingsGroup(stringResource(R.string.native_diag_log_level)) {
+                NativeSettingsBlock {
+                    Text(stringResource(R.string.native_diag_log_hint), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NativeLogDetail.entries.forEach { detail ->
+                            NativeToggleButton(checked = state.logLevel == detail.key, onCheckedChange = { model.setDiagnosticsLevel(detail.key) },
+                                enabled = idle, modifier = Modifier.testTag("diagnostics-level-" + detail.key)) { Text(stringResource(detail.label)) }
+                        }
+                    }
+                }
+                NativeSettingsDivider()
+                NativeSettingsBlock {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NativeOutlinedButton(onClick = { model.shareDiagnosticBundle(context) }, enabled = idle) {
+                            Text(stringResource(R.string.native_diag_export))
+                        }
+                        NativeOutlinedButton(onClick = { confirmClear = true }, enabled = idle) {
+                            Text(stringResource(R.string.native_diag_clear_logs))
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            NativeSettingsGroup(stringResource(R.string.native_diag_recent_errors)) {
+                state.lastExit?.let { exit ->
+                    val reason = when (exit.reason) {
+                        "native-crash" -> R.string.native_diag_exit_native_crash
+                        "anr" -> R.string.native_diag_exit_anr
+                        "initialization-failure" -> R.string.native_diag_exit_startup
+                        else -> R.string.native_diag_exit_crash
+                    }
+                    val locale = LocalConfiguration.current.locales[0]
+                    val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(exit.timeMs))
+                    NativeSettingsBlock {
+                        Text(stringResource(R.string.native_diag_last_exit, stringResource(reason), time),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (state.lastExit != null && state.recentErrors.isNotEmpty()) NativeSettingsDivider()
+                if (state.recentErrors.isNotEmpty()) NativeSettingsBlock {
+                    state.recentErrors.forEach { error -> Text(error, style = MaterialTheme.typography.bodySmall) }
+                }
+                if (state.recentErrors.isEmpty() && state.lastExit == null && !state.loading && !state.error) {
+                    NativeSettingsBlock { Text(stringResource(R.string.native_diag_no_errors)) }
+                }
+            }
         }
     }
     if (confirmClear) Confirm(stringResource(R.string.native_diag_confirm_clear_logs),
@@ -165,33 +189,56 @@ internal fun NativeAbout(model: NativeViewModel) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { model.checkForUpdates() }
     LazyColumn(Modifier.fillMaxSize().testTag("about-list"),
-        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(stringResource(R.string.app_name) + " · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleMedium) }
-        item { Text(stringResource(R.string.native_about_build, BuildConfig.YAQMC_BUILD_COMMIT.take(12))) }
-        item { Text(stringResource(R.string.native_about_platform, Build.VERSION.RELEASE,
-            Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.firstOrNull() ?: "-")) }
-        if (update.loading) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
-        if (update.checked) item {
-            val result = when {
-                update.error -> stringResource(R.string.native_update_failed)
-                update.availableVersion.isNotBlank() -> stringResource(R.string.native_update_available, update.availableVersion)
-                else -> stringResource(R.string.native_update_latest)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            NativeSettingsGroup {
+                NativeSettingsBlock {
+                    Text(stringResource(R.string.app_name) + " · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.native_about_build, BuildConfig.YAQMC_BUILD_COMMIT.take(12)),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.native_about_platform, Build.VERSION.RELEASE,
+                        Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.firstOrNull() ?: "-"),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Text(result, modifier = Modifier.testTag("update-status"))
         }
-        item { NativeOutlinedButton(onClick = model::checkForUpdates, enabled = !update.loading) {
-            Text(stringResource(R.string.native_update_check))
-        } }
-        if (update.releaseUrl.isNotBlank()) item {
-            NativeButton(onClick = { model.openProjectLink(context, update.releaseUrl) }) {
-                Text(stringResource(R.string.native_update_open_release))
+        item {
+            NativeSettingsGroup {
+                if (update.loading) NativeSettingsBlock { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
+                NativeSettingsBlock {
+                    if (update.checked) {
+                        val result = when {
+                            update.error -> stringResource(R.string.native_update_failed)
+                            update.availableVersion.isNotBlank() -> stringResource(R.string.native_update_available, update.availableVersion)
+                            else -> stringResource(R.string.native_update_latest)
+                        }
+                        Text(result, modifier = Modifier.testTag("update-status"))
+                    }
+                    NativeOutlinedButton(onClick = model::checkForUpdates, enabled = !update.loading) {
+                        Text(stringResource(R.string.native_update_check))
+                    }
+                }
+                if (update.releaseUrl.isNotBlank()) {
+                    NativeSettingsDivider()
+                    NativeSettingsBlock {
+                        NativeButton(onClick = { model.openProjectLink(context, update.releaseUrl) }) {
+                            Text(stringResource(R.string.native_update_open_release))
+                        }
+                        if (update.notes.isNotBlank()) Text(update.notes, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                NativeSettingsDivider()
+                NativeSettingsBlock {
+                    NativeTextButton(onClick = {
+                        model.openProjectLink(context, "https://github.com/YAQMC/YAQMC-Android")
+                    }) { Text(stringResource(R.string.native_about_repository)) }
+                }
             }
-            if (update.notes.isNotBlank()) Text(update.notes, style = MaterialTheme.typography.bodySmall)
         }
-        item { NativeTextButton(onClick = {
-            model.openProjectLink(context, "https://github.com/YAQMC/YAQMC-Android")
-        }) { Text(stringResource(R.string.native_about_repository)) } }
     }
+
 }
 
 

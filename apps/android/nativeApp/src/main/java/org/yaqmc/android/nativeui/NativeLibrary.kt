@@ -59,10 +59,10 @@ internal fun Library(model: NativeViewModel) {
 private fun LibraryCollection(title: String, modifier: Modifier, featured: Boolean, open: () -> Unit, icon: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = open, modifier = modifier.heightIn(min = 148.dp), shape = MaterialTheme.shapes.largeIncreased,
-        color = if (featured) colors.primary else colors.primary.copy(alpha = 0.10f),
-        contentColor = if (featured) colors.onPrimary else colors.onSurface) {
+        color = if (featured) colors.primaryContainer else colors.secondaryContainer,
+        contentColor = if (featured) colors.onPrimaryContainer else colors.onSecondaryContainer) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            CompositionLocalProvider(LocalContentColor provides if (featured) colors.onPrimary else colors.primary) { icon() }
+            icon()
             Spacer(Modifier.height(24.dp))
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }

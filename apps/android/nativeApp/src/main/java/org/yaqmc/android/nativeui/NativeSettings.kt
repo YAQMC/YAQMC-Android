@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,39 +64,44 @@ internal fun Settings(model: NativeViewModel) {
     }
     var languageDialog by rememberSaveable { mutableStateOf(false) }
     var qualityDialog by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().testTag("settings-list"), contentPadding = PaddingValues(vertical = 8.dp)) {
-        item { SettingsSection(stringResource(R.string.native_settings_playback)) }
-        item { NativeSettingRow(stringResource(R.string.native_default_quality), stringResource(NativePlayback.qualityLabel(quality)), "settings-quality", !qualityBusy) { qualityDialog = true } }
+    LazyColumn(Modifier.fillMaxSize().testTag("settings-list"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            ListItem(
-                supportingContent = { Text(stringResource(R.string.native_allow_concurrent_playback_summary)) },
-                trailingContent = { Switch(checked = preferences.allowConcurrentPlayback, onCheckedChange = null) },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-                modifier = Modifier.fillMaxWidth().testTag("settings-concurrent-playback")
-                    .toggleable(preferences.allowConcurrentPlayback, role = Role.Switch, onValueChange = model::setAllowConcurrentPlayback),
-            ) { Text(stringResource(R.string.native_allow_concurrent_playback)) }
+            NativeSettingsGroup(stringResource(R.string.native_settings_playback)) {
+                NativeSettingRow(stringResource(R.string.native_default_quality), stringResource(NativePlayback.qualityLabel(quality)), "settings-quality", !qualityBusy) { qualityDialog = true }
+                NativeSettingsDivider()
+                NativeSwitchRow(stringResource(R.string.native_allow_concurrent_playback), stringResource(R.string.native_allow_concurrent_playback_summary),
+                    preferences.allowConcurrentPlayback, model::setAllowConcurrentPlayback, tag = "settings-concurrent-playback")
+                if (playReport.supported) {
+                    NativeSettingsDivider()
+                    NativeSwitchRow(stringResource(R.string.native_play_report), playReportSummary, playReport.enabled, model::setPlayReport,
+                        tag = "settings-play-report", enabled = !playReport.busy && !playReport.loading)
+                }
+                NativeSettingsDivider()
+                NativeSettingRow(stringResource(R.string.native_lyric_settings), tag = "settings-lyrics") { model.navigate(NativeRoute("lyric-settings")) }
+            }
         }
-        if (playReport.supported) item {
-            ListItem(
-                supportingContent = { Text(playReportSummary) },
-                trailingContent = { Switch(checked = playReport.enabled, onCheckedChange = null) },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-                modifier = Modifier.fillMaxWidth().testTag("settings-play-report")
-                    .toggleable(playReport.enabled, enabled = !playReport.busy && !playReport.loading, role = Role.Switch,
-                        onValueChange = model::setPlayReport),
-            ) { Text(stringResource(R.string.native_play_report)) }
+        item {
+            NativeSettingsGroup(stringResource(R.string.native_settings_personalization)) {
+                NativeSettingRow(stringResource(R.string.native_appearance), nativeThemeLabel(preferences.theme), "settings-appearance") { model.navigate(NativeRoute("appearance-settings")) }
+                NativeSettingsDivider()
+                NativeSettingRow(stringResource(R.string.native_language), stringResource(when (preferences.language) {
+                    "zh-CN" -> R.string.native_chinese; "en-US" -> R.string.native_english; else -> R.string.native_system
+                }), "settings-language") { languageDialog = true }
+            }
         }
-        item { NativeSettingRow(stringResource(R.string.native_lyric_settings), tag = "settings-lyrics") { model.navigate(NativeRoute("lyric-settings")) } }
-        item { SettingsSection(stringResource(R.string.native_settings_personalization)) }
-        item { NativeSettingRow(stringResource(R.string.native_appearance), nativeThemeLabel(preferences.theme), "settings-appearance") { model.navigate(NativeRoute("appearance-settings")) } }
-        item { NativeSettingRow(stringResource(R.string.native_language), stringResource(when (preferences.language) {
-            "zh-CN" -> R.string.native_chinese; "en-US" -> R.string.native_english; else -> R.string.native_system
-        }), "settings-language") { languageDialog = true } }
-        item { SettingsSection(stringResource(R.string.native_settings_maintenance)) }
-        item { NativeSettingRow(stringResource(R.string.native_plugins), tag = "settings-plugins") { model.navigate(NativeRoute("plugins")) } }
-        item { NativeSettingRow(stringResource(R.string.native_cache_breakdown), tag = "settings-storage") { model.navigate(NativeRoute("storage-settings")) } }
-        item { NativeSettingRow(stringResource(R.string.native_diag_title), tag = "settings-diagnostics") { model.navigate(NativeRoute("diagnostics")) } }
-        item { NativeSettingRow(stringResource(R.string.native_about_title), tag = "settings-about") { model.navigate(NativeRoute("about")) } }
+        item {
+            NativeSettingsGroup(stringResource(R.string.native_settings_maintenance)) {
+                NativeSettingRow(stringResource(R.string.native_plugins), tag = "settings-plugins") { model.navigate(NativeRoute("plugins")) }
+                NativeSettingsDivider()
+                NativeSettingRow(stringResource(R.string.native_cache_breakdown), tag = "settings-storage") { model.navigate(NativeRoute("storage-settings")) }
+                NativeSettingsDivider()
+                NativeSettingRow(stringResource(R.string.native_diag_title), tag = "settings-diagnostics") { model.navigate(NativeRoute("diagnostics")) }
+                NativeSettingsDivider()
+                NativeSettingRow(stringResource(R.string.native_about_title), tag = "settings-about") { model.navigate(NativeRoute("about")) }
+            }
+        }
     }
     if (languageDialog) NativeChoiceDialog(stringResource(R.string.native_language), preferences.language,
         listOf("system" to stringResource(R.string.native_system), "zh-CN" to stringResource(R.string.native_chinese), "en-US" to stringResource(R.string.native_english)),
@@ -105,10 +111,28 @@ internal fun Settings(model: NativeViewModel) {
         confirmButton = { NativeTextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
 }
 
+/** M3 Expressive settings section: a quiet label above a tonal container grouping related rows. */
 @Composable
-private fun SettingsSection(title: String) {
-    Text(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+internal fun NativeSettingsGroup(title: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        if (title != null) Text(title, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.largeIncreased,
+            color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+internal fun NativeSettingsDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp),
+    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+/** Padded section for sliders, choice groups and other controls without ListItem insets. */
+@Composable
+internal fun NativeSettingsBlock(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
@@ -116,9 +140,26 @@ internal fun NativeSettingRow(title: String, summary: String = "", tag: String =
     ListItem(
         supportingContent = if (summary.isBlank()) null else ({ Text(summary) }),
         trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, onClick = click),
     ) { Text(title) }
+}
+
+@Composable
+internal fun NativeSwitchRow(title: String, summary: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit,
+    tag: String = "", enabled: Boolean = true) {
+    ListItem(
+        supportingContent = if (summary.isBlank()) null else ({ Text(summary) }),
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth().testTag(tag)
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+    ) { Text(title) }
+}
+
+@Composable
+internal fun NativeTextRow(text: String) {
+    ListItem(colors = ListItemDefaults.colors(containerColor = Color.Transparent)) { Text(text) }
 }
 
 @Composable
@@ -149,18 +190,34 @@ internal fun StorageSettings(model: NativeViewModel) {
     val error by model.cacheError.collectAsStateWithLifecycle()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { model.cacheStats() }
-    LazyColumn(Modifier.fillMaxSize().testTag("storage-settings"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("storage-settings"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
-        if (error) item { Text(stringResource(R.string.native_load_failed), color = MaterialTheme.colorScheme.error) }
-        if (cache == null && !error) item { Text(stringResource(R.string.native_cache_loading)) }
+        if (error) item { Text(stringResource(R.string.native_load_failed), color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 4.dp)) }
+        if (cache == null && !error && !busy) item { Text(stringResource(R.string.native_cache_loading),
+            modifier = Modifier.padding(horizontal = 4.dp)) }
         cache?.let { details ->
-            item { Text(stringResource(R.string.native_cache_total, readableBytes(details.totalBytes)), style = MaterialTheme.typography.titleLarge) }
-            item { Text(stringResource(R.string.native_cache_media, details.mediaEntries, readableBytes(details.mediaBytes))) }
-            item { Text(stringResource(R.string.native_cache_artwork, details.artworkEntries, readableBytes(details.artworkBytes))) }
-            item { Text(stringResource(R.string.native_cache_metadata, details.metadataEntries)) }
-            item { Text(stringResource(R.string.native_cache_lyrics, details.lyricEntries)) }
-            item { Text(stringResource(R.string.native_plugin_cache, details.componentEntries, readableBytes(details.componentBytes))) }
-            item { Text(stringResource(R.string.native_cache_limits, readableBytes(details.mediaLimitBytes), readableBytes(details.artworkLimitBytes)), style = MaterialTheme.typography.bodySmall) }
+            item {
+                NativeSettingsGroup {
+                    NativeSettingsBlock {
+                        Text(stringResource(R.string.native_cache_total, readableBytes(details.totalBytes)), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.native_cache_limits, readableBytes(details.mediaLimitBytes), readableBytes(details.artworkLimitBytes)),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    NativeSettingsDivider()
+                    NativeTextRow(stringResource(R.string.native_cache_media, details.mediaEntries, readableBytes(details.mediaBytes)))
+                    NativeSettingsDivider()
+                    NativeTextRow(stringResource(R.string.native_cache_artwork, details.artworkEntries, readableBytes(details.artworkBytes)))
+                    NativeSettingsDivider()
+                    NativeTextRow(stringResource(R.string.native_cache_metadata, details.metadataEntries))
+                    NativeSettingsDivider()
+                    NativeTextRow(stringResource(R.string.native_cache_lyrics, details.lyricEntries))
+                    NativeSettingsDivider()
+                    NativeTextRow(stringResource(R.string.native_plugin_cache, details.componentEntries, readableBytes(details.componentBytes)))
+                }
+            }
         }
         item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NativeOutlinedButton(onClick = { model.cacheStats() }, enabled = !busy) { Text(stringResource(R.string.native_refresh)) }

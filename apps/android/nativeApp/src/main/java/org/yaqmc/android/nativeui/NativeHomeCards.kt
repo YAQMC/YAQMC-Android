@@ -85,16 +85,16 @@ internal fun SpotlightCard(card: CatalogItem, model: NativeViewModel, modifier: 
     }
     fun open() { if (card.continuation != null) model.playCard(card) else model.open(card) }
 
-    Box(modifier.aspectRatio(0.75f).clip(MaterialTheme.shapes.largeIncreased).background(Color(0xFF14161A))) {
+    Box(modifier.aspectRatio(0.75f).clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.scrim)) {
         Artwork(card.artworkImage, Modifier.matchParentSize()
             .graphicsLayer { scaleX = 1.4f; scaleY = 1.4f }
             .blur(26.dp), homeArtworkViewport)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.3f), 0.45f to Color.Transparent)))
+            0f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.3f), 0.45f to Color.Transparent)))
         Artwork(card.artworkImage, Modifier.align(Alignment.BottomCenter).fillMaxWidth().aspectRatio(1f)
             .fadeTopIntoBlur(), homeArtworkViewport)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.46f)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f)))))
         Box(Modifier.matchParentSize().clickable(enabled = canOpen) { open() })
         Column(Modifier.align(Alignment.TopStart).padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -111,12 +111,12 @@ internal fun SpotlightCard(card: CatalogItem, model: NativeViewModel, modifier: 
             .background(MaterialTheme.colorScheme.errorContainer).padding(start = 12.dp, end = 56.dp, top = 8.dp, bottom = 8.dp)
             .testTag("card-error-${card.playbackKey}"), color = MaterialTheme.colorScheme.onErrorContainer,
             style = MaterialTheme.typography.labelSmall, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-        FilledIconButton(onClick = { model.playCard(card) }, enabled = enabled && !preparing,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(40.dp)
-                .testTag("card-play-${card.playbackKey}"),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White, contentColor = Color(0xFF14161A))) {
+        NativeFilledIconButton(onClick = { model.playCard(card) }, enabled = enabled && !preparing,
+            size = NativeIconButtonSize.Small,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).testTag("card-play-${card.playbackKey}"),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
             if (preparing) CircularWavyProgressIndicator(Modifier.size(20.dp).testTag("card-preparing-${card.playbackKey}"),
-                color = Color(0xFF14161A), stroke = with(LocalDensity.current) { androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()) })
+                color = MaterialTheme.colorScheme.onPrimaryContainer, stroke = with(LocalDensity.current) { androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()) })
             else if (failure != null) Icon(Icons.Default.Refresh, stringResource(R.string.native_retry))
             else Icon(Icons.Default.PlayArrow, stringResource(R.string.native_play_card, title))
         }
@@ -173,11 +173,12 @@ private fun RadarTrackRow(track: Track, model: NativeViewModel, share: (Track) -
             Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             NativePluginSongBadges(model, track)
-            Text(track.artists, style = MaterialTheme.typography.bodySmall,
+            Text(track.artists, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(enabled = enabled && track.key !in pending && (!account.authenticated || account.canFavorite(track)),
-            onClick = { model.favorite(track) }, modifier = Modifier.size(36.dp).testTag("radar-favorite-${track.key}")) {
+        NativeIconButton(enabled = enabled && track.key !in pending && (!account.authenticated || account.canFavorite(track)),
+            onClick = { model.favorite(track) }, size = NativeIconButtonSize.Small,
+            modifier = Modifier.testTag("radar-favorite-${track.key}")) {
             when {
                 track.key in pending -> CircularWavyProgressIndicator(Modifier.size(18.dp),
                     stroke = with(LocalDensity.current) { androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()) })

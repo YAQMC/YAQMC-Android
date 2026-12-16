@@ -5,9 +5,14 @@ package org.yaqmc.android.nativeui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
@@ -24,19 +29,38 @@ import java.util.Date
 
 @Composable
 internal fun AccountMembership(account: AccountUi) {
+    val membership = account.entitlement
+    if (account.identity.isBlank() && membership == null) return
     val locale = LocalConfiguration.current.locales[0]
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (account.identity.isNotBlank()) Text(account.identity, style = MaterialTheme.typography.bodySmall)
-        account.entitlement?.let { membership ->
-            Text(stringResource(R.string.native_membership), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(membershipTier(membership.text("tier"))) + " · " + stringResource(membershipState(membership.text("membership"))))
-            if (!membership.isNull("expiresAtMs")) {
-                val expiry = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(membership.optLong("expiresAtMs")))
-                Text(stringResource(R.string.native_expires, expiry))
+    NativeSettingsGroup(stringResource(R.string.native_membership)) {
+        if (account.identity.isNotBlank()) {
+            ListItem(
+                leadingContent = { Icon(Icons.Default.AccountCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            ) { Text(account.identity) }
+        }
+        if (account.identity.isNotBlank() && membership != null) NativeSettingsDivider()
+        membership?.let { membership ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(membershipTier(membership.text("tier"))), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(membershipState(membership.text("membership"))),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (!membership.isNull("expiresAtMs")) {
+                        val expiry = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(membership.optLong("expiresAtMs")))
+                        Text(stringResource(R.string.native_expires, expiry), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val secondary = membership.optJSONArray("secondaryEntitlements")
+                    val labels = if (secondary == null) emptyList() else (0 until secondary.length()).mapNotNull { secondaryEntitlement(secondary.optString(it)) }.map { stringResource(it) }
+                    if (labels.isNotEmpty()) Text(stringResource(R.string.native_secondary, labels.joinToString(" · ")),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            val secondary = membership.optJSONArray("secondaryEntitlements")
-            val labels = if (secondary == null) emptyList() else (0 until secondary.length()).mapNotNull { secondaryEntitlement(secondary.optString(it)) }.map { stringResource(it) }
-            if (labels.isNotEmpty()) Text(stringResource(R.string.native_secondary, labels.joinToString(" · ")))
         }
     }
 }

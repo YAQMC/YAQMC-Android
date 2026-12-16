@@ -255,11 +255,13 @@ private fun PlayerFavorite(track: Track, model: NativeViewModel) {
     val favorites by model.favorites.collectAsStateWithLifecycle()
     val pending by model.pendingFavorites.collectAsStateWithLifecycle()
     val favorite = favorites[track.key] ?: track.favorite
-    IconButton(enabled = track.key !in pending && (!account.authenticated || account.canFavorite(track)),
-        onClick = { model.favorite(track) }, modifier = Modifier.testTag("player-favorite")) {
+    NativeIconButton(enabled = track.key !in pending && (!account.authenticated || account.canFavorite(track)),
+        onClick = { model.favorite(track) }, size = NativeIconButtonSize.Small,
+        modifier = Modifier.testTag("player-favorite")) {
         if (track.key in pending) CircularWavyProgressIndicator(Modifier.size(20.dp), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
         else Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-            stringResource(if (favorite) R.string.native_unfavorite else R.string.native_favorite), Modifier.size(26.dp),
+            stringResource(if (favorite) R.string.native_unfavorite else R.string.native_favorite),
+            Modifier.size(NativeIconButtonSize.Small.iconSize()),
             tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f))
     }
 }
@@ -284,7 +286,6 @@ private fun PlayerControls(player: PlayerState, model: NativeViewModel, modifier
     var seeking by remember(player.currentEntry?.id, player.current?.key) { mutableStateOf<Float?>(null) }
     val qualityBusy by model.qualityBusy.collectAsStateWithLifecycle()
     val progressLabel = stringResource(R.string.native_progress)
-    val accent = MaterialTheme.colorScheme.primary
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val sliderState = rememberSliderState(
             seeking ?: player.position.coerceIn(0, player.duration).toFloat(), 0,
@@ -302,19 +303,26 @@ private fun PlayerControls(player: PlayerState, model: NativeViewModel, modifier
         }
         Row(Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             PlaybackModeControl(player, model)
-            IconButton(onClick = { model.command("player_previous") }, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.native_previous), Modifier.size(32.dp))
+            val transport = NativeIconButtonSize.Medium
+            val playSize = if (compact) NativeIconButtonSize.Medium else NativeIconButtonSize.Large
+            NativeIconButton(onClick = { model.command("player_previous") }, size = transport) {
+                Icon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.native_previous),
+                    Modifier.size(transport.iconSize()))
             }
-            FilledIconButton(onClick = { model.command("player_toggle") }, modifier = Modifier.size(if (compact) 60.dp else 76.dp).testTag("player-toggle"),
-                shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = MaterialTheme.colorScheme.onPrimary)) {
+            NativeFilledIconButton(onClick = { model.command("player_toggle") }, size = playSize,
+                modifier = Modifier.testTag("player-toggle")) {
                 Icon(painterResource(if (player.playing) R.drawable.ic_player_pause else R.drawable.ic_player_play_arrow),
-                    stringResource(if (player.playing) R.string.native_pause else R.string.native_play), Modifier.size(if (compact) 32.dp else 40.dp))
+                    stringResource(if (player.playing) R.string.native_pause else R.string.native_play),
+                    Modifier.size(playSize.iconSize()))
             }
-            IconButton(onClick = { model.command("player_next") }, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.native_next), Modifier.size(32.dp))
+            NativeIconButton(onClick = { model.command("player_next") }, size = transport) {
+                Icon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.native_next),
+                    Modifier.size(transport.iconSize()))
             }
-            IconButton(onClick = { model.openQueue() }) {
-                Icon(painterResource(R.drawable.ic_player_queue_music), stringResource(R.string.native_queue), Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+            NativeIconButton(onClick = { model.openQueue() }, size = NativeIconButtonSize.Small) {
+                Icon(painterResource(R.drawable.ic_player_queue_music), stringResource(R.string.native_queue),
+                    Modifier.size(NativeIconButtonSize.Small.iconSize()),
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
             }
         }
         if (qualityBusy || player.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())

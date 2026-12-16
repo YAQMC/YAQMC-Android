@@ -122,7 +122,7 @@ internal fun NativeLyricPresetPreview(
             (if (horizontal) maxWidth * displayedFraction else maxWidth).toPx()
         }.coerceAtLeast(1f)
         Surface(Modifier.fillMaxSize().testTag("lyric-preset-preview"),
-            shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+            shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             val title = stringResource(R.string.native_preset_sample_title)
             val artist = stringResource(R.string.native_preset_sample_artist)
             val sample = stringResource(R.string.native_preset_sample_lyric)

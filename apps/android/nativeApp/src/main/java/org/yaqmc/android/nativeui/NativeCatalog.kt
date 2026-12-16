@@ -230,7 +230,7 @@ internal fun SearchField(model: NativeViewModel, route: NativeRoute) {
         TextField(input, { input = it }, Modifier.fillMaxWidth().padding(end = 8.dp).focusRequester(focus).testTag("search-input"),
             placeholder = { Text(stringResource(R.string.native_search_music)) }, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
             colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant),
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { model.search(input.text); manager.clearFocus() }),
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = { if (input.text.isNotEmpty()) IconButton(onClick = { input = TextFieldValue("") }) { Icon(Icons.Default.Close, stringResource(R.string.native_clear_search)) } })
@@ -251,7 +251,8 @@ private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Mod
                 .background(MaterialTheme.colorScheme.errorContainer).padding(start = 8.dp, end = 56.dp, top = 8.dp, bottom = 8.dp)
                 .testTag("card-error-${card.playbackKey}"), color = MaterialTheme.colorScheme.onErrorContainer,
                 style = MaterialTheme.typography.labelSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (card.playable) FilledIconButton(onClick = { model.playCard(card) }, enabled = enabled && !preparing,
+            if (card.playable) NativeFilledIconButton(onClick = { model.playCard(card) }, enabled = enabled && !preparing,
+                size = NativeIconButtonSize.Small,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).testTag("card-play-${card.playbackKey}")) {
                 if (preparing) CircularWavyProgressIndicator(Modifier.size(22.dp).testTag("card-preparing-${card.playbackKey}"), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
                 else if (failure != null) Icon(Icons.Default.Refresh, stringResource(R.string.native_retry))
@@ -260,7 +261,8 @@ private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Mod
         }
         Text(card.titleText?.resolve() ?: card.title, Modifier.fillMaxWidth().clickable(enabled = canOpen) { if (card.continuation != null) model.playCard(card) else model.open(card) }.padding(top = 8.dp),
             maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-        Text(card.subtitleText?.resolve() ?: card.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(card.subtitleText?.resolve() ?: card.subtitle, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

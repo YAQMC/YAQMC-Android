@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package org.yaqmc.android.nativeui
 
 import androidx.compose.foundation.layout.*
@@ -16,30 +18,44 @@ import org.yaqmc.android.R
 
 @Composable
 internal fun NativeLyricSettings(settings: NativeLyricPreferences, change: (NativeLyricPreferences) -> Unit, openPresets: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().testTag("lyric-settings"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("lyric-settings"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { NativeOutlinedButton(onClick = openPresets, modifier = Modifier.testTag("open-lyric-presets")) { Text(stringResource(R.string.native_preset_title)) } }
-        item { PreferenceChoices(stringResource(R.string.native_lyric_translation), settings.translation, secondaryChoices()) { change(settings.copy(translation = it)) } }
-        item { PreferenceChoices(stringResource(R.string.native_lyric_romanization), settings.romanization, secondaryChoices()) { change(settings.copy(romanization = it)) } }
         item {
-            PreferenceSlider(stringResource(R.string.native_lyric_offset), settings.timingOffsetMs.toFloat(), -2000f..2000f, "${settings.timingOffsetMs} ms", steps = 79) { change(settings.copy(timingOffsetMs = it.toLong())) }
-            Text(stringResource(R.string.native_lyric_offset_hint), style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NativeOutlinedButton(onClick = { change(settings.copy(timingOffsetMs = settings.timingOffsetMs - 50)) }) { Text("−50 ms") }
-                NativeOutlinedButton(onClick = { change(settings.copy(timingOffsetMs = 0)) }) { Text(stringResource(R.string.native_reset)) }
-                NativeOutlinedButton(onClick = { change(settings.copy(timingOffsetMs = settings.timingOffsetMs + 50)) }) { Text("+50 ms") }
+            NativeSettingsGroup {
+                NativeSettingsBlock {
+                    PreferenceChoices(stringResource(R.string.native_lyric_translation), settings.translation, secondaryChoices()) { change(settings.copy(translation = it)) }
+                    PreferenceChoices(stringResource(R.string.native_lyric_romanization), settings.romanization, secondaryChoices()) { change(settings.copy(romanization = it)) }
+                }
+                NativeSettingsDivider()
+                NativeSettingsBlock {
+                    PreferenceSlider(stringResource(R.string.native_lyric_offset), settings.timingOffsetMs.toFloat(), -2000f..2000f, "${settings.timingOffsetMs} ms", steps = 79) { change(settings.copy(timingOffsetMs = it.toLong())) }
+                    Text(stringResource(R.string.native_lyric_offset_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NativeOutlinedButton(onClick = { change(settings.copy(timingOffsetMs = settings.timingOffsetMs - 50)) }) { Text("−50 ms") }
+                        NativeOutlinedButton(onClick = { change(settings.copy(timingOffsetMs = 0)) }) { Text(stringResource(R.string.native_reset)) }
+                        NativeOutlinedButton(onClick = { change(settings.copy(timingOffsetMs = settings.timingOffsetMs + 50)) }) { Text("+50 ms") }
+                    }
+                }
+                NativeSettingsDivider()
+                NativeSettingsBlock {
+                    PreferenceChoices(stringResource(R.string.native_lyric_word_effect), settings.wordEffect, listOf("fill" to stringResource(R.string.native_lyric_fill), "jump" to stringResource(R.string.native_lyric_jump))) { change(settings.copy(wordEffect = it)) }
+                    PreferenceSlider(stringResource(R.string.native_lyric_font_scale), settings.fontScale, 0.7f..1.45f, "${(settings.fontScale * 100).toInt()}%") { change(settings.copy(fontScale = it)) }
+                    PreferenceChoices(stringResource(R.string.native_lyric_font_weight), settings.fontWeight.toString(), (400..900 step 100).map { it.toString() to it.toString() }) { change(settings.copy(fontWeight = it.toInt())) }
+                    PreferenceSlider(stringResource(R.string.native_lyric_line_height), settings.lineHeight, 1.05f..1.6f, String.format(Locale.ROOT, "%.2f", settings.lineHeight)) { change(settings.copy(lineHeight = it)) }
+                }
+                NativeSettingsDivider()
+                NativeSettingsBlock {
+                    PreferenceSwitch(stringResource(R.string.native_lyric_spring), settings.spring) { change(settings.copy(spring = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_lyric_scale), settings.scale) { change(settings.copy(scale = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_lyric_blur), settings.blur) { change(settings.copy(blur = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_lyric_hide_passed), settings.hidePassed) { change(settings.copy(hidePassed = it)) }
+                    PreferenceSlider(stringResource(R.string.native_lyric_fade), settings.fadeWidth, 0.05f..1f, String.format(Locale.ROOT, "%.2f", settings.fadeWidth)) { change(settings.copy(fadeWidth = it)) }
+                }
             }
         }
-        item { PreferenceChoices(stringResource(R.string.native_lyric_word_effect), settings.wordEffect, listOf("fill" to stringResource(R.string.native_lyric_fill), "jump" to stringResource(R.string.native_lyric_jump))) { change(settings.copy(wordEffect = it)) } }
-        item { PreferenceSlider(stringResource(R.string.native_lyric_font_scale), settings.fontScale, 0.7f..1.45f, "${(settings.fontScale * 100).toInt()}%") { change(settings.copy(fontScale = it)) } }
-        item { PreferenceChoices(stringResource(R.string.native_lyric_font_weight), settings.fontWeight.toString(), (400..900 step 100).map { it.toString() to it.toString() }) { change(settings.copy(fontWeight = it.toInt())) } }
-        item { PreferenceSlider(stringResource(R.string.native_lyric_line_height), settings.lineHeight, 1.05f..1.6f, String.format(Locale.ROOT, "%.2f", settings.lineHeight)) { change(settings.copy(lineHeight = it)) } }
-        item { PreferenceSwitch(stringResource(R.string.native_lyric_spring), settings.spring) { change(settings.copy(spring = it)) } }
-        item { PreferenceSwitch(stringResource(R.string.native_lyric_scale), settings.scale) { change(settings.copy(scale = it)) } }
-        item {
-            PreferenceSwitch(stringResource(R.string.native_lyric_blur), settings.blur) { change(settings.copy(blur = it)) }
-        }
-        item { PreferenceSwitch(stringResource(R.string.native_lyric_hide_passed), settings.hidePassed) { change(settings.copy(hidePassed = it)) } }
-        item { PreferenceSlider(stringResource(R.string.native_lyric_fade), settings.fadeWidth, 0.05f..1f, String.format(Locale.ROOT, "%.2f", settings.fadeWidth)) { change(settings.copy(fadeWidth = it)) } }
         item { NativeOutlinedButton(onClick = { change(NativeLyricPreferences()) }) { Text(stringResource(R.string.native_lyric_reset)) } }
     }
 }
@@ -51,9 +67,15 @@ internal fun secondaryChoices() = listOf("auto" to stringResource(R.string.nativ
 internal fun PreferenceChoices(title: String, selected: String, options: List<Pair<String, String>>, change: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, label) ->
-                NativeToggleButton(checked = selected == value, onCheckedChange = { change(value) }) { Text(label) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            options.forEachIndexed { index, (value, label) ->
+                NativeToggleButton(checked = selected == value, onCheckedChange = { change(value) },
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }) { Text(label) }
             }
         }
     }
