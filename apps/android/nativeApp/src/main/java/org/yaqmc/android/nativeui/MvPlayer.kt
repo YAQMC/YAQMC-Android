@@ -7,8 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -113,7 +110,7 @@ internal fun MvPage(model: NativeViewModel) {
                 if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
                 player.play()
             }, modifier = Modifier.size(72.dp).testTag("mv-toggle")) {
-                Icon(Icons.Default.PlayArrow, stringResource(R.string.native_play), Modifier.size(48.dp), tint = Color.White)
+                Icon(NativeIcons.Play, stringResource(R.string.native_play), Modifier.size(48.dp), tint = Color.White)
             }
         }
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +127,7 @@ internal fun MvPage(model: NativeViewModel) {
                         player.play()
                     }
                 }, enabled = streamUrl.isNotBlank()) {
-                    Icon(painterResource(if (playing) R.drawable.ic_player_pause else R.drawable.ic_player_play_arrow),
+                    Icon(if (playing) NativeIcons.Pause else NativeIcons.Play,
                         stringResource(if (playing) R.string.native_pause else R.string.native_play))
                 }
                 Slider(state = sliderState, onValueChange = { seeking = it; sliderState.value = it },

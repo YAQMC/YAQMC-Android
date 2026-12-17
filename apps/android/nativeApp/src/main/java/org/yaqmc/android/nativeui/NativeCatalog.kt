@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -158,14 +156,11 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
             sections.forEachIndexed { sectionIndex, section ->
                 if (route.kind != "search" && (activeTab.isBlank() || section.tab != activeTab || section.continuation != null)) item("heading-$sectionIndex") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(section.title.resolve(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        if (section.continuation != null && section.tracks.isNotEmpty()) NativeTextButton(
+                        NativeSectionTitle(section.title.resolve(), Modifier.weight(1f),
+                            style = if (route.kind == "home") MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                        if (section.continuation != null && section.tracks.isNotEmpty()) NativeIconButton(
                             onClick = { model.play(section.tracks, continuation = section.continuation) }, enabled = catalogActionsEnabled,
-                        ) { Text(stringResource(R.string.native_play)) }
-                        if (route.kind == "home" && section.layoutKey == "for-you") NativeTextButton(
-                            onClick = { model.load(refresh = true) }, enabled = state.loaded && !state.loading,
-                            modifier = Modifier.testTag("home-refresh"),
-                        ) { Text(stringResource(R.string.native_refresh)) }
+                        ) { Icon(NativeIcons.Play, stringResource(R.string.native_play)) }
                     }
                 }
                 // The first home row is the dedicated spotlight shelf; the radar module uses paged rows.
@@ -202,7 +197,7 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
             if (!state.loading && state.error == null && sections.all { it.cards.isEmpty() && it.tracks.isEmpty() } && (!accountPage || account.authenticated)) item {
                 Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(64.dp).clip(MaterialShapes.Cookie4Sided.toShape()).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                        Text("♫", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Icon(NativeIcons.Music, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                     Text(stringResource(if (route.kind == "search" && route.query.isBlank()) R.string.native_enter_query else R.string.native_empty))
                 }
@@ -241,8 +236,8 @@ internal fun SearchField(model: NativeViewModel, route: NativeRoute) {
             colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { model.search(input.text); manager.clearFocus() }),
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            trailingIcon = { if (input.text.isNotEmpty()) IconButton(onClick = { input = TextFieldValue("") }) { Icon(Icons.Default.Close, stringResource(R.string.native_clear_search)) } })
+            leadingIcon = { Icon(NativeIcons.Search, null) },
+            trailingIcon = { if (input.text.isNotEmpty()) IconButton(onClick = { input = TextFieldValue("") }) { Icon(NativeIcons.X, stringResource(R.string.native_clear_search)) } })
 }
 
 @UnstableApi
@@ -264,8 +259,8 @@ private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Mod
                 size = NativeIconButtonSize.Small,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).testTag("card-play-${card.playbackKey}")) {
                 if (preparing) CircularWavyProgressIndicator(Modifier.size(22.dp).testTag("card-preparing-${card.playbackKey}"), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
-                else if (failure != null) Icon(Icons.Default.Refresh, stringResource(R.string.native_retry))
-                else Icon(Icons.Default.PlayArrow, stringResource(R.string.native_play_card, card.titleText?.resolve() ?: card.title))
+                else if (failure != null) Icon(NativeIcons.RefreshCw, stringResource(R.string.native_retry))
+                else Icon(NativeIcons.Play, stringResource(R.string.native_play_card, card.titleText?.resolve() ?: card.title))
             }
         }
         Text(card.titleText?.resolve() ?: card.title, Modifier.fillMaxWidth().clickable(enabled = canOpen) { if (card.continuation != null) model.playCard(card) else model.open(card) }.padding(top = 8.dp),

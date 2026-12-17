@@ -29,10 +29,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,6 +97,10 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
     val context = LocalContext.current
     val preferences by model.preferences.collectAsStateWithLifecycle()
     val route by model.route.collectAsStateWithLifecycle()
+    // The queue is a modal sheet over the page it was opened from.
+    val queueHost = remember { mutableStateOf(NativeRoute()) }
+    SideEffect { if (route.kind != "queue") queueHost.value = route }
+    val pageRoute = if (route.kind == "queue") queueHost.value else route
     val selectedRoot by model.rootDestination.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val artwork by remember(model) { model.player.map { it.current?.artwork }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = null)
@@ -114,21 +114,20 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
     val systemDark = isSystemInDarkTheme()
     val dark = preferences.isDark(systemDark)
     val view = LocalView.current
-    val routeTransition = updateTransition(route, label = "listening-panels")
-    val queueTravel = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val routeTransition = updateTransition(pageRoute, label = "listening-panels")
     val fromDepth = routeTransition.currentState.panelDepth
-    val toDepth = route.panelDepth
+    val toDepth = pageRoute.panelDepth
     val coverSource = artwork
     val hasSharedArtwork = !artwork.isNullOrBlank() && !playerPresetLayout && !playerPager.isScrollInProgress
-    val linkedArtwork = hasSharedArtwork && isMiniPlayerTransition(routeTransition.currentState, route, playerOrigin)
+    val linkedArtwork = hasSharedArtwork && isMiniPlayerTransition(routeTransition.currentState, pageRoute, playerOrigin)
     val movingCover = remember(context, coverSource, linkedArtwork) {
         coverSource?.takeIf { linkedArtwork }?.let {
             SingletonImageLoader.get(context).memoryCache?.get(MemoryCache.Key(it))?.image
         }
     }
     val shareArtworkOnRoute = hasSharedArtwork && (fromDepth == toDepth || movingCover != null)
-    LaunchedEffect(routeTransition.currentState, route) {
-        if (routeTransition.currentState == route && route == playerOrigin) playerOrigin = null
+    LaunchedEffect(routeTransition.currentState, pageRoute) {
+        if (routeTransition.currentState == pageRoute && pageRoute == playerOrigin) playerOrigin = null
     }
     val sharedPlayerBackdrop = fromDepth > 0 && toDepth > 0
     val playerBackdrop = remember {
@@ -136,10 +135,10 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             PlayerBackdrop(settings, image, modifier)
         }
     }
-    val homeArtworkViewport = remember(route, view, startupDiagnostics) {
-        startupDiagnostics?.takeIf { route.kind == "home" && !it.homeArtworkDrawn }?.let { diagnostics ->
+    val homeArtworkViewport = remember(pageRoute, view, startupDiagnostics) {
+        startupDiagnostics?.takeIf { pageRoute.kind == "home" && !it.homeArtworkDrawn }?.let { diagnostics ->
             HomeArtworkViewport(diagnostics) {
-                model.route.value == route && routeTransition.currentState == route && !routeTransition.isRunning &&
+                model.route.value == pageRoute && routeTransition.currentState == pageRoute && !routeTransition.isRunning &&
                     view.isShown && view.windowVisibility == View.VISIBLE
             }
         }
@@ -182,17 +181,6 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                 val from = initialState.panelDepth
                 val to = targetState.panelDepth
                 (when {
-                    to > from && targetState.kind == "queue" -> {
-                        val enter = slideInVertically(tween(120, delayMillis = 60, easing = PageEnterEasing)) { queueTravel } +
-                            fadeIn(tween(120, delayMillis = 60, easing = PageEnterEasing))
-                        enter togetherWith fadeOut(tween(60))
-                    }
-                    to < from && initialState.kind == "queue" -> {
-                        val enter = fadeIn(tween(80, delayMillis = 100, easing = PageEnterEasing))
-                        val exit = slideOutVertically(tween(100, easing = FastOutLinearInEasing)) { queueTravel } +
-                            fadeOut(tween(100, easing = FastOutLinearInEasing))
-                        enter togetherWith exit
-                    }
                     movingCover != null && isMiniPlayerTransition(initialState, targetState, playerOrigin) -> {
                         val enter = fadeIn(tween(160, delayMillis = 70, easing = PageEnterEasing))
                         val exit = fadeOut(tween(70)) + ExitTransition.KeepUntilTransitionsFinished
@@ -223,11 +211,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             savedPages += pageKey
             while (savedPages.size > 24) pageStates.removeState(savedPages.first().also { savedPages.remove(it) })
         }
-        val surfaceTag = when (destination.kind) {
-            "player" -> Modifier.testTag("player-surface")
-            "queue" -> Modifier.testTag("queue-surface")
-            else -> Modifier
-        }
+        val surfaceTag = if (destination.kind == "player") Modifier.testTag("player-surface") else Modifier
         Box(Modifier.fillMaxSize().then(surfaceTag)) {
         if (!sharedPlayerBackdrop && listeningPage && destination.panelDepth == maxOf(fromDepth, toDepth)) {
             playerBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
@@ -242,12 +226,12 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                 val barColors = TopAppBarDefaults.topAppBarColors(containerColor = if (listeningPage) Color.Transparent else colors.background)
                 val navigationIcon: @Composable () -> Unit = {
                     if (destination.kind !in roots.map { it.first }) IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.native_back))
+                        Icon(NativeIcons.ArrowLeft, stringResource(R.string.native_back))
                     }
                 }
                 val barActions: @Composable RowScope.() -> Unit = {
                     if (destination.kind == "account") IconButton(onClick = { model.navigate(NativeRoute("settings")) }, modifier = Modifier.testTag("open-settings")) {
-                        Icon(Icons.Default.Settings, stringResource(R.string.native_settings))
+                        Icon(NativeIcons.Settings, stringResource(R.string.native_settings))
                     }
                 }
                 when {
@@ -272,7 +256,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                     }, sharedArtwork = sharedArtwork, movingCover = movingCover)
                     if (!wide) ShortNavigationBar(modifier = Modifier.pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
                         ShortNavigationBarItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
-                            icon = { NavIcon(kind, label) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$kind"))
+                            icon = { NavIcon(kind, label, selectedRoot == kind) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$kind"))
                     } }
                 }
                 }
@@ -281,7 +265,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             Row(Modifier.fillMaxSize().padding(padding).then(if (!playingPage && destination.kind != "search" && destination.kind !in nativeBrowsingRoots) Modifier.nestedScroll(topBarScroll.nestedScrollConnection) else Modifier)) {
                 if (wide && browsingPage) NavigationRail(Modifier.fillMaxHeight().pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
                     NavigationRailItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
-                        icon = { NavIcon(kind, label) }, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false).testTag("nav-$kind"))
+                        icon = { NavIcon(kind, label, selectedRoot == kind) }, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false).testTag("nav-$kind"))
                 } }
                 val entrance = if (listeningPage) Modifier else Modifier.clipToBounds().then(pageEntrance(destination))
                 Box(Modifier.weight(1f).fillMaxHeight().then(entrance)) {
@@ -305,10 +289,9 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                             { model.setAppearance(NativeAppearancePreferences()); model.setTheme("system") }, model::notify,
                             preferences.theme, model::setTheme)
                         "player" -> NowPlaying(model, openShare, playerPager, playerPresetLayout, { playerPresetLayout = it }, sharedArtwork, movingCover)
-                        "queue" -> Queue(model, openShare)
                         "mv" -> MvPage(model)
                         else -> Catalog(model, destination, openShare, reportDrawn,
-                            homeArtworkViewport = homeArtworkViewport?.takeIf { destination == route })
+                            homeArtworkViewport = homeArtworkViewport?.takeIf { destination == pageRoute })
                     }
                     }
                 }
@@ -318,6 +301,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         }
         }
         }
+        if (route.kind == "queue") QueueSheet(model, openShare, onDismiss = { if (!model.back()) model.navigate(NativeRoute(), true) })
         AddToPlaylistDialog(model)
         shareTrack?.let { SongShareDialog(it, { shareTrack = null }, share) }
         }
@@ -328,11 +312,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
 private val PageEnterEasing = CubicBezierEasing(0.22f, 0.75f, 0.24f, 1f)
 
 private val NativeRoute.panelDepth: Int
-    get() = when (kind) {
-        "player" -> 1
-        "queue" -> 2
-        else -> 0
-    }
+    get() = if (kind == "player") 1 else 0
 
 private fun isMiniPlayerTransition(from: NativeRoute, to: NativeRoute, origin: NativeRoute?): Boolean =
     origin != null && (from == origin && to.kind == "player" || from.kind == "player" && to == origin)
@@ -401,7 +381,7 @@ private fun SearchEntry(model: NativeViewModel) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(NativeIcons.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Text(stringResource(R.string.native_search_music), style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -409,15 +389,18 @@ private fun SearchEntry(model: NativeViewModel) {
 }
 
 @Composable
-private fun NavIcon(kind: String, label: String) = Icon(when (kind) {
-    "home" -> Icons.Default.Home; "search" -> Icons.Default.Search; "library" -> Icons.Default.Favorite
-    "account" -> Icons.Default.Person; else -> Icons.Default.Star
+private fun NavIcon(kind: String, label: String, selected: Boolean) = Icon(when (kind) {
+    "home" -> if (selected) NativeIcons.HouseFilled else NativeIcons.House
+    "search" -> if (selected) NativeIcons.SearchFilled else NativeIcons.Search
+    "library" -> if (selected) NativeIcons.HeartFilled else NativeIcons.Heart
+    "account" -> if (selected) NativeIcons.UserFilled else NativeIcons.User
+    else -> if (selected) NativeIcons.StarFilled else NativeIcons.Star
 }, label)
 
 @Composable
 internal fun Artwork(source: Any?, modifier: Modifier = Modifier, homeArtworkViewport: HomeArtworkViewport? = null, movingCover: CoilImage? = null) {
     Box(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-        Text("♫", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+        Icon(NativeIcons.Music, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         val timing = if (homeArtworkViewport != null && source != null) remember(homeArtworkViewport, source) {
             homeArtworkViewport.takeUnless { it.complete }?.let(::HomeArtworkDraw)
         } else null
@@ -476,7 +459,7 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
                     shape = MaterialTheme.shapes.largeIncreased,
                     color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
                     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (account.avatar.isBlank()) Icon(Icons.Default.AccountCircle, null, Modifier.size(64.dp))
+                        if (account.avatar.isBlank()) Icon(NativeIcons.CircleUserRound, null, Modifier.size(64.dp))
                         else AsyncImage(account.avatar, null, Modifier.size(64.dp).clip(MaterialShapes.Circle.toShape()), contentScale = ContentScale.Crop)
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
@@ -486,9 +469,9 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
                     }
                 }
                 val profileActions = mutableListOf<Triple<String, ImageVector?, () -> Unit>>()
-                profileActions += Triple(stringResource(R.string.native_refresh_account), Icons.Default.Refresh) { model.refreshAccountSession() }
-                if (account.loginPending) profileActions += Triple(stringResource(R.string.native_cancel_login), Icons.Default.Close) { model.cancelLogin() }
-                if (account.authenticated) profileActions += Triple(stringResource(R.string.native_sign_out), Icons.AutoMirrored.Filled.ExitToApp) { confirmSignOut = true }
+                profileActions += Triple(stringResource(R.string.native_refresh_account), NativeIcons.RefreshCw) { model.refreshAccountSession() }
+                if (account.loginPending) profileActions += Triple(stringResource(R.string.native_cancel_login), NativeIcons.X) { model.cancelLogin() }
+                if (account.authenticated) profileActions += Triple(stringResource(R.string.native_sign_out), NativeIcons.LogOut) { confirmSignOut = true }
                 NativeMenuPopup(profileMenu, { profileMenu = false }) {
                     NativeMenuGroup(0, 1) {
                         profileActions.forEachIndexed { index, (label, icon, action) ->

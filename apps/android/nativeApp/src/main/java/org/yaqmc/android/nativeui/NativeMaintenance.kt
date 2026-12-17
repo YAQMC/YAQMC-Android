@@ -263,12 +263,14 @@ private fun FeedbackLogLevel(model: NativeViewModel) {
         NativeOutlinedButton(onClick = { expanded = true }, enabled = idle, modifier = Modifier.testTag("feedback-log-level")) {
             Text(stringResource(R.string.native_issue_log_detail, stringResource(selected.label)))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            NativeLogDetail.entries.forEach { detail ->
-                DropdownMenuItem(text = { Text(stringResource(detail.label)) }, onClick = {
-                    expanded = false
-                    model.setDiagnosticsLevel(detail.key)
-                }, modifier = Modifier.testTag("feedback-level-${detail.key}"))
+        NativeMenuPopup(expanded, { expanded = false }) {
+            NativeMenuGroup(0, 1) {
+                NativeLogDetail.entries.forEachIndexed { index, detail ->
+                    NativeMenuItem(stringResource(detail.label), {
+                        expanded = false
+                        model.setDiagnosticsLevel(detail.key)
+                    }, index, NativeLogDetail.entries.size, modifier = Modifier.testTag("feedback-level-${detail.key}"))
+                }
             }
         }
     }
@@ -293,20 +295,25 @@ internal fun NativeIssueReport(model: NativeViewModel) {
         "lyrics" to R.string.native_issue_lyrics, "ui" to R.string.native_issue_ui,
         "other" to R.string.native_issue_other)
     LazyColumn(Modifier.fillMaxSize().testTag("issue-report-list"),
-        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { NativeTextButton(onClick = { model.openProjectLink(context, FEEDBACK_URL) }) {
             Text(stringResource(R.string.native_issue_site_direct))
         } }
         item { FeedbackLogLevel(model) }
-        item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            categoryLabels.forEach { (value, label) ->
-                NativeToggleButton(checked = category == value, onCheckedChange = { category = value }) { Text(stringResource(label)) }
+        item { NativeSettingsGroup {
+            NativeSettingsBlock { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                categoryLabels.forEach { (value, label) ->
+                    NativeToggleButton(checked = category == value, onCheckedChange = { category = value }) { Text(stringResource(label)) }
+                }
+            } }
+            NativeSettingsDivider()
+            NativeSettingsBlock {
+                OutlinedTextField(summary, { summary = it }, Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text(stringResource(R.string.native_issue_summary)) })
+                OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(),
+                    minLines = 4, maxLines = 8, label = { Text(stringResource(R.string.native_issue_description)) })
             }
         } }
-        item { OutlinedTextField(summary, { summary = it }, Modifier.fillMaxWidth(),
-            singleLine = true, label = { Text(stringResource(R.string.native_issue_summary)) }) }
-        item { OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(),
-            minLines = 4, maxLines = 8, label = { Text(stringResource(R.string.native_issue_description)) }) }
         if (state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         if (state.error) item { Text(stringResource(R.string.native_issue_failed),
             color = MaterialTheme.colorScheme.error) }
@@ -318,9 +325,13 @@ internal fun NativeIssueReport(model: NativeViewModel) {
         item { DiagnosticUploadControls(upload, !diagnostics.busy && !diagnostics.loading && !upload.busy,
             onOpen = { confirmUpload = true }, onRetry = model::retryDiagnosticBundle) }
         if (preview != null) {
-            item { Text(preview.title, style = MaterialTheme.typography.titleMedium) }
-            item { Text(preview.body, style = MaterialTheme.typography.bodySmall) }
-            item { Text(stringResource(R.string.native_issue_site_hint), style = MaterialTheme.typography.bodyMedium) }
+            item { NativeTonalSurface {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(preview.title, style = MaterialTheme.typography.titleMedium)
+                    Text(preview.body, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.native_issue_site_hint), style = MaterialTheme.typography.bodyMedium)
+                }
+            } }
             item { NativeButton(onClick = { model.copyIssueReport(context, openWebsite = true) }, enabled = !state.busy) {
                 Text(stringResource(R.string.native_issue_open_site))
             } }

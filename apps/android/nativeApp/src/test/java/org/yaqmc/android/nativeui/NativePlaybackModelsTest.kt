@@ -124,6 +124,34 @@ class NativePlaybackModelsTest {
         assertEquals(R.string.native_error_track, NativePlayback.status(failed)?.resource)
     }
 
+    @Test fun miniPlayerNeighboursUseTheQueueAndRespectEndsAndModes() {
+        val tracks = JSONArray("""[{"id":"one"},{"id":"two"},{"id":"three"}]""")
+        fun state(index: Int, order: String, repeat: String, upcoming: List<String>) =
+            NativePlayback.decode(JSONObject().put("queue", tracks)
+                .put("queueEntries", JSONArray("""[{"id":"a"},{"id":"b"},{"id":"c"}]"""))
+                .put("currentIndex", index).put("playbackOrder", order).put("repeat", repeat)
+                .put("upcomingQueueEntryIds", JSONArray(upcoming)))
+        val middle = state(1, "sequential", "off", listOf("c"))
+        assertEquals("three", miniPlayerNextTrack(middle)?.id)
+        assertEquals("one", miniPlayerPreviousTrack(middle)?.id)
+        val end = state(2, "sequential", "off", emptyList())
+        assertNull(miniPlayerNextTrack(end))
+        assertFalse(miniPlayerCanSwipe(end, 1))
+        assertTrue(miniPlayerCanSwipe(end, -1))
+        val wrap = state(2, "sequential", "all", emptyList())
+        assertEquals("one", miniPlayerNextTrack(wrap)?.id)
+        assertEquals("two", miniPlayerPreviousTrack(wrap)?.id)
+        assertTrue(miniPlayerCanSwipe(wrap, 1))
+        val shuffle = state(1, "shuffle", "off", emptyList())
+        assertNull(miniPlayerPreviousTrack(shuffle))
+        assertNull(miniPlayerNextTrack(shuffle))
+        assertFalse(miniPlayerCanSwipe(shuffle, -1))
+        assertFalse(miniPlayerCanSwipe(shuffle, 1))
+        val shuffled = state(1, "shuffle", "all", listOf("c"))
+        assertEquals("c", miniPlayerNextEntry(shuffled)?.id)
+        assertNull(miniPlayerPreviousEntry(shuffled))
+    }
+
     private fun queue(): JSONObject {
         val tracks = JSONArray("""[{"id":"same-song","durationMs":120000},{"id":"same-song"},{"id":"other-song"}]""")
         return JSONObject().put("queue", tracks).put("queueEntries", JSONArray("""[{"id":"a"},{"id":"b"},{"id":"c"}]"""))

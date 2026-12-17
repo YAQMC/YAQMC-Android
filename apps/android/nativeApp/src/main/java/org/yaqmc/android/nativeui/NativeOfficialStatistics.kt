@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
@@ -93,9 +97,7 @@ internal fun OfficialStatistics(model: NativeViewModel) {
     LazyColumn(Modifier.fillMaxSize().testTag("official-statistics-list"),
         contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.native_stats_official), style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 NativeOutlinedButton(enabled = !state.loading && !state.refreshing, onClick = {
                     model.loadOfficialStatistics(force = true)
                 }, modifier = Modifier.testTag("official-statistics-refresh")) {
@@ -112,7 +114,7 @@ internal fun OfficialStatistics(model: NativeViewModel) {
             power.optJSONObject("friendRank")?.let { rank -> item { FriendRankSection(rank) } }
         }
         if (rows.isNotEmpty()) {
-            item { Text(stringResource(R.string.native_stats_official_profile), style = MaterialTheme.typography.titleLarge) }
+            item { StatisticsSectionTitle(R.string.native_stats_official_profile) }
             rows.forEachIndexed { rowIndex, row ->
                 item(key = "row-$rowIndex") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,32 +182,45 @@ private fun OfficialPowerSection(power: JSONObject) {
         else -> 0f
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.native_stats_official_power), style = MaterialTheme.typography.titleLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatisticsSectionTitle(R.string.native_stats_official_power)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OfficialMetricCard(stringResource(R.string.native_stats_official_today_listen),
-                durationText(todaySeconds * 1000))
+                durationText(todaySeconds * 1000), modifier = Modifier.weight(1f))
             OfficialMetricCard(stringResource(R.string.native_stats_official_level),
                 levelName + if (hugeVip) " · " + stringResource(R.string.native_stats_official_huge_vip) else "",
                 if (maxLevel) stringResource(R.string.native_stats_official_max_level)
-                else "$levelValue / $nextValue")
-            OfficialMetricCard(stringResource(R.string.native_stats_official_medal), power.optLong("medalNum").toString())
+                else "$levelValue / $nextValue", modifier = Modifier.weight(1f))
         }
-        if (progress > 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-        val equities = power.optJSONArray("equities").objects().map { it.text("name") }.filter(String::isNotBlank)
-        if (equities.isNotEmpty()) Text(equities.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StatisticsCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.native_stats_official_medal), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(power.optLong("medalNum").toString(), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+            }
+            if (progress > 0f) {
+                LinearProgressIndicator(progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(8.dp).clip(RoundedCornerShape(4.dp)))
+            }
+            val equities = power.optJSONArray("equities").objects().map { it.text("name") }.filter(String::isNotBlank)
+            if (equities.isNotEmpty()) Text(equities.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+        }
     }
 }
 
 @Composable
-private fun OfficialMetricCard(label: String, value: String, meta: String = "") {
-    Column(Modifier.width(150.dp).clip(MaterialTheme.shapes.medium).padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun OfficialMetricCard(label: String, value: String, meta: String = "", modifier: Modifier = Modifier.width(164.dp)) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.largeIncreased, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -216,51 +231,60 @@ private fun FriendRankSection(rank: JSONObject) {
     var expanded by remember { mutableStateOf(false) }
     val visible = entries.filter { expanded || it.optLong("playTimeSeconds") > 0 || it.optLong("rankNo") == myRankNo }
     val folded = entries.size - visible.size
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.native_stats_official_friend_rank), style = MaterialTheme.typography.titleLarge)
-        if (myRankNo > 0) Text(stringResource(R.string.native_stats_official_my_rank, myRankNo,
-            durationText(rank.optLong("myPlayTimeSeconds") * 1000)), style = MaterialTheme.typography.bodySmall)
-        if (entries.isEmpty()) Text(stringResource(R.string.native_stats_official_rank_empty),
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        visible.forEach { friend ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(friend.optLong("rankNo").toString(), style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.width(28.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(friend.text("nick").ifBlank { friend.text("uin", "?") }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (friend.text("powerName").isNotBlank())
-                        Text(friend.text("powerName"), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatisticsSectionTitle(R.string.native_stats_official_friend_rank)
+        StatisticsCard {
+            if (myRankNo > 0) Text(stringResource(R.string.native_stats_official_my_rank, myRankNo,
+                durationText(rank.optLong("myPlayTimeSeconds") * 1000)), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (entries.isEmpty()) Text(stringResource(R.string.native_stats_official_rank_empty),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            visible.forEachIndexed { index, friend ->
+                if (index > 0 || myRankNo > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(friend.optLong("rankNo").toString(), style = MaterialTheme.typography.labelLarge,
+                        color = if (friend.optLong("rankNo") == myRankNo) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(28.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(friend.text("nick").ifBlank { friend.text("uin", "?") }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (friend.text("powerName").isNotBlank())
+                            Text(friend.text("powerName"), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(durationText(friend.optLong("playTimeSeconds") * 1000), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(durationText(friend.optLong("playTimeSeconds") * 1000), style = MaterialTheme.typography.bodySmall)
             }
-        }
-        if (folded > 0) NativeTextButton(onClick = { expanded = !expanded }) {
-            Text(stringResource(if (expanded) R.string.native_stats_official_collapse
-                else R.string.native_stats_official_expand_zero, folded))
+            if (folded > 0) NativeTextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(top = 4.dp)) {
+                Text(stringResource(if (expanded) R.string.native_stats_official_collapse
+                    else R.string.native_stats_official_expand_zero, folded))
+            }
         }
     }
 }
 
 @Composable
 private fun ProfileCard(card: JSONObject, onOpen: () -> Unit) {
-    Column(Modifier.width(150.dp).clip(MaterialTheme.shapes.medium).padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        NativeOutlinedButton(enabled = card.optBoolean("expandable"), onClick = onOpen,
-            modifier = Modifier.testTag("official-card-" + card.text("id"))) {
-            Text(card.text("title").ifBlank { card.text("subtitle") }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Surface(onClick = onOpen, enabled = card.optBoolean("expandable"),
+        modifier = Modifier.width(164.dp).testTag("official-card-" + card.text("id")),
+        shape = MaterialTheme.shapes.largeIncreased, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(card.text("title").ifBlank { card.text("subtitle") }, style = MaterialTheme.typography.titleSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val subtitle = card.text("subtitle")
+            if (subtitle.isNotBlank() && subtitle != card.text("title"))
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val meta = listOfNotNull(
+                card.optInt("year").takeIf { it > 0 }?.let { stringResource(R.string.native_stats_official_year, it) },
+                card.optLong("trackCount").takeIf { it > 0 }?.let { stringResource(R.string.native_stats_official_track_count, it) },
+            ).joinToString(" · ")
+            if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary)
         }
-        val subtitle = card.text("subtitle")
-        if (subtitle.isNotBlank() && subtitle != card.text("title"))
-            Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val meta = listOfNotNull(
-            card.optInt("year").takeIf { it > 0 }?.let { stringResource(R.string.native_stats_official_year, it) },
-            card.optLong("trackCount").takeIf { it > 0 }?.let { stringResource(R.string.native_stats_official_track_count, it) },
-        ).joinToString(" · ")
-        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -320,12 +344,17 @@ internal fun hasListeningReportContent(report: JSONObject): Boolean =
         report.optJSONObject("todayMoment")?.optJSONArray("scenes").objects().isNotEmpty()
 
 private fun LazyListScope.officialReportItems(report: JSONObject, onTracks: (String, List<Track>) -> Unit) {
-    item { Text(stringResource(R.string.native_stats_official_report), style = MaterialTheme.typography.titleLarge) }
+    item { StatisticsSectionTitle(R.string.native_stats_official_report) }
     item { OfficialReportHeader(report) }
     item { OfficialReportMetrics(report) }
     val chart = report.optJSONObject("listenTime")?.optJSONArray("durationChart").objects()
     if (chart.isNotEmpty()) item {
-        OfficialBarChart(chart.map { it.text("date").take(5) to it.optDouble("value").toFloat() })
+        StatisticsCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.native_stats_official_listen_time), style = MaterialTheme.typography.titleMedium)
+                OfficialBarChart(chart.map { it.text("date").take(5) to it.optDouble("value").toFloat() })
+            }
+        }
     }
     val overview = report.optJSONObject("overview")
     if (overview != null) item { OfficialOverview(overview, onTracks) }
@@ -341,7 +370,7 @@ private fun OfficialReportHeader(report: JSONObject) {
     val nick = user.text("nick").ifBlank { "QQ Music" }
     val consecutive = report.optLong("consecutiveDays")
     val total = report.optLong("totalDays")
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    StatisticsCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Artwork(user.text("avatar").ifBlank { null }, Modifier.size(52.dp))
             Column(Modifier.weight(1f)) {
@@ -353,10 +382,11 @@ private fun OfficialReportHeader(report: JSONObject) {
         }
         if (consecutive > 0 || total > 0)
             Text(stringResource(R.string.native_stats_official_days, consecutive, total),
-                style = MaterialTheme.typography.bodySmall)
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp))
         if (report.text("reportDate").isNotBlank())
             Text(stringResource(R.string.native_stats_official_report_date, report.text("reportDate")),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -446,7 +476,8 @@ private fun OfficialBarChart(points: List<Pair<String, Float>>) {
 
 @Composable
 private fun OfficialOverview(overview: JSONObject, onTracks: (String, List<Track>) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    StatisticsCard {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.native_stats_official_overview), style = MaterialTheme.typography.titleMedium)
         val months = overview.optJSONArray("months").objects()
         if (months.isNotEmpty()) OfficialBarChart(months.map { it.text("month") to it.optLong("count").toFloat() })
@@ -485,6 +516,7 @@ private fun OfficialOverview(overview: JSONObject, onTracks: (String, List<Track
                 Text(card.text("title") + " (" + tracks.size + ")")
             }
         }
+      }
     }
 }
 
@@ -492,27 +524,31 @@ private fun OfficialOverview(overview: JSONObject, onTracks: (String, List<Track
 private fun OfficialStarCloud(cloud: JSONObject) {
     val main = cloud.optJSONObject("mainNode")
     val nodes = cloud.optJSONArray("nodes").objects().map { it.text("name") }.filter(String::isNotBlank)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.native_stats_official_star_cloud), style = MaterialTheme.typography.titleMedium)
-        if (cloud.text("title").isNotBlank()) Text(cloud.text("title"), style = MaterialTheme.typography.bodyMedium)
-        if (main?.text("name").orEmpty().isNotBlank()) Text(main!!.text("name"), fontWeight = FontWeight.SemiBold)
-        if (nodes.isNotEmpty()) Text(nodes.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    StatisticsCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.native_stats_official_star_cloud), style = MaterialTheme.typography.titleMedium)
+            if (cloud.text("title").isNotBlank()) Text(cloud.text("title"), style = MaterialTheme.typography.bodyMedium)
+            if (main?.text("name").orEmpty().isNotBlank()) Text(main!!.text("name"), fontWeight = FontWeight.SemiBold)
+            if (nodes.isNotEmpty()) Text(nodes.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
 private fun OfficialScenes(scenes: List<JSONObject>) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.native_stats_official_today_moment), style = MaterialTheme.typography.titleMedium)
-        scenes.forEach { scene ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(scene.text("title"), style = MaterialTheme.typography.titleSmall)
-                val meta = listOf(scene.text("subtitle"), scene.text("timeRange")).filter(String::isNotBlank).joinToString(" · ")
-                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall)
-                if (scene.text("desc").isNotBlank()) Text(scene.text("desc"), style = MaterialTheme.typography.bodySmall)
-                if (scene.text("tag").isNotBlank()) Text(scene.text("tag"), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
+    StatisticsCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.native_stats_official_today_moment), style = MaterialTheme.typography.titleMedium)
+            scenes.forEach { scene ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(scene.text("title"), style = MaterialTheme.typography.titleSmall)
+                    val meta = listOf(scene.text("subtitle"), scene.text("timeRange")).filter(String::isNotBlank).joinToString(" · ")
+                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall)
+                    if (scene.text("desc").isNotBlank()) Text(scene.text("desc"), style = MaterialTheme.typography.bodySmall)
+                    if (scene.text("tag").isNotBlank()) Text(scene.text("tag"), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }

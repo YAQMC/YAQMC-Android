@@ -19,6 +19,12 @@ internal val nativeColorStyles = listOf(
     "TonalSpot", "Neutral", "Vibrant", "Expressive", "Rainbow", "FruitSalad", "Monochrome", "Fidelity", "Content",
 )
 internal val nativeColorSpecs = listOf("SPEC_2021", "SPEC_2025")
+
+internal fun nativeColorStyleLabel(style: String): String = when (style) {
+    "TonalSpot" -> "Tonal Spot"
+    "FruitSalad" -> "Fruit Salad"
+    else -> style
+}
 internal const val nativeDefaultColorStyle = "TonalSpot"
 internal const val nativeDefaultColorSpec = "SPEC_2025"
 internal const val nativeFallbackKeyColor = "#A8C95E"

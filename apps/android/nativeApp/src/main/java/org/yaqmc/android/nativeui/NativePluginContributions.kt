@@ -63,13 +63,15 @@ internal fun NativePluginPresetSettings(model: NativeViewModel) {
     val selected = scenes.firstOrNull { pluginSceneId(it) == preferences.lyricPresets.selectedId }
     if (!preferences.lyricPresets.selectedId.startsWith("plugin:")) {
         NativeLyricPresets(preferences.lyricPresets, model::setLyricPresets) { PluginSceneChoices(model, scenes) }
-    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (nativeBuiltinLyricPresets + preferences.lyricPresets.custom).forEach { preset ->
-                NativeToggleButton(checked = false, onCheckedChange = { model.setLyricPresets(preferences.lyricPresets.select(preset.id)) }) { Text(nativePresetName(preset)) }
+    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { NativeSettingsGroup(stringResource(R.string.native_preset_select)) { NativeSettingsBlock {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (nativeBuiltinLyricPresets + preferences.lyricPresets.custom).forEach { preset ->
+                    NativeToggleButton(checked = false, onCheckedChange = { model.setLyricPresets(preferences.lyricPresets.select(preset.id)) }) { Text(nativePresetName(preset)) }
+                }
             }
-        } }
-        item { PluginSceneChoices(model, scenes) }
+        } } }
+        item { NativeSettingsGroup { NativeSettingsBlock { PluginSceneChoices(model, scenes) } } }
         if (selected != null) item { NativePluginScene(model, selected, Modifier.fillMaxWidth().height(420.dp)) }
         else item { Text(stringResource(R.string.native_plugin_scene_unavailable)) }
     }

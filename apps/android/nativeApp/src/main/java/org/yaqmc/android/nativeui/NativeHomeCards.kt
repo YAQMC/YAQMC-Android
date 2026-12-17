@@ -28,11 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -117,8 +112,8 @@ internal fun SpotlightCard(card: CatalogItem, model: NativeViewModel, modifier: 
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
             if (preparing) CircularWavyProgressIndicator(Modifier.size(20.dp).testTag("card-preparing-${card.playbackKey}"),
                 color = MaterialTheme.colorScheme.onPrimaryContainer, stroke = with(LocalDensity.current) { androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()) })
-            else if (failure != null) Icon(Icons.Default.Refresh, stringResource(R.string.native_retry))
-            else Icon(Icons.Default.PlayArrow, stringResource(R.string.native_play_card, title))
+            else if (failure != null) Icon(NativeIcons.RefreshCw, stringResource(R.string.native_retry))
+            else Icon(NativeIcons.Play, stringResource(R.string.native_play_card, title))
         }
     }
 }
@@ -182,9 +177,9 @@ private fun RadarTrackRow(track: Track, model: NativeViewModel, share: (Track) -
             when {
                 track.key in pending -> CircularWavyProgressIndicator(Modifier.size(18.dp),
                     stroke = with(LocalDensity.current) { androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()) })
-                favorite -> Icon(Icons.Default.Favorite, stringResource(R.string.native_unfavorite),
+                favorite -> Icon(NativeIcons.HeartFilled, stringResource(R.string.native_unfavorite),
                     tint = MaterialTheme.colorScheme.error)
-                else -> Icon(Icons.Default.FavoriteBorder, stringResource(R.string.native_favorite))
+                else -> Icon(NativeIcons.Heart, stringResource(R.string.native_favorite))
             }
         }
         if (enabled) TrackMenu(track, model, share)

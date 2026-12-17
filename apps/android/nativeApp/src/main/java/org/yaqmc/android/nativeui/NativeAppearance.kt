@@ -10,8 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -241,7 +239,7 @@ internal fun NativeAppearanceSettings(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 NativeSettingsDivider()
-                NativeSettingRow(stringResource(R.string.native_color_style), settings.colorStyle, "appearance-color-style") { styleDialog = true }
+                NativeSettingRow(stringResource(R.string.native_color_style), nativeColorStyleLabel(settings.colorStyle), "appearance-color-style") { styleDialog = true }
                 NativeSettingsDivider()
                 NativeSettingRow(stringResource(R.string.native_color_spec), settings.colorSpec.removePrefix("SPEC_"), "appearance-color-spec") { specDialog = true }
             }
@@ -296,7 +294,7 @@ internal fun NativeAppearanceSettings(
         listOf("system" to stringResource(R.string.native_system), "light" to stringResource(R.string.native_light), "dark" to stringResource(R.string.native_dark)),
         "theme", { themeDialog = false }, changeTheme)
     if (styleDialog) NativeChoiceDialog(stringResource(R.string.native_color_style), settings.colorStyle,
-        nativeColorStyles.map { it to it }, "color-style", { styleDialog = false }) { change(settings.copy(colorStyle = it)) }
+        nativeColorStyles.map { it to nativeColorStyleLabel(it) }, "color-style", { styleDialog = false }) { change(settings.copy(colorStyle = it)) }
     if (specDialog) NativeChoiceDialog(stringResource(R.string.native_color_spec), settings.colorSpec,
         nativeColorSpecs.map { it to it.removePrefix("SPEC_") }, "color-spec", { specDialog = false }) { change(settings.copy(colorSpec = it)) }
 }
@@ -308,13 +306,13 @@ private fun NativeKeyColorSwatches(selected: String, change: (String) -> Unit) {
         KeyColorSwatch(selected = selected.isBlank(), description = stringResource(R.string.native_key_color_wallpaper),
             tag = "key-color-wallpaper", onClick = { change("") }) {
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colors.primary, colors.secondary, colors.tertiary))))
-            if (selected.isBlank()) Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = colors.surface)
+            if (selected.isBlank()) Icon(NativeIcons.Check, null, Modifier.size(20.dp), tint = colors.surface)
         }
         nativeKeyColors.forEach { hex ->
             val isSelected = selected.equals(hex, ignoreCase = true)
             KeyColorSwatch(selected = isSelected, description = hex, tag = "key-color-${hex.drop(1)}", onClick = { change(hex) }) {
                 Box(Modifier.fillMaxSize().background(nativeColor(hex)))
-                if (isSelected) Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = nativeColor(nativeForeground(hex)))
+                if (isSelected) Icon(NativeIcons.Check, null, Modifier.size(20.dp), tint = nativeColor(nativeForeground(hex)))
             }
         }
     }
@@ -336,8 +334,7 @@ private fun AppearancePreview(settings: NativeAppearancePreferences, dark: Boole
     val ramp = remember(settings, dark, dynamic) { nativeTonalRamp(settings, dark, dynamic) }
     MaterialExpressiveTheme(colorScheme = remember(settings, dark, dynamic) { nativeColorScheme(settings, dark, dynamic) }, motionScheme = MotionScheme.expressive(),
         typography = nativeTypography(settings.fontFamily)) {
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        NativeTonalSurface {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.native_preview), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.app_name) + " · 音乐 / Music", style = MaterialTheme.typography.bodyLarge)

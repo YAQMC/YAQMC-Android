@@ -1,5 +1,6 @@
 package org.yaqmc.android.nativeui
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import org.json.JSONObject
 import org.yaqmc.android.R
 
@@ -62,10 +63,10 @@ internal fun playbackModeLabel(mode: String): Int = when (mode) {
     else -> R.string.native_sequential
 }
 
-internal fun playbackModeIcon(mode: String): Int = when (mode) {
-    "shuffle" -> R.drawable.ic_player_shuffle
-    "repeat-one" -> R.drawable.ic_player_repeat_one
-    else -> R.drawable.ic_player_repeat
+internal fun playbackModeIcon(mode: String, selected: Boolean = false): ImageVector = when (mode) {
+    "shuffle" -> if (selected) NativeIcons.ShuffleFilled else NativeIcons.Shuffle
+    "repeat-one" -> if (selected) NativeIcons.RepeatOneFilled else NativeIcons.RepeatOne
+    else -> if (selected) NativeIcons.RepeatFilled else NativeIcons.Repeat
 }
 
 internal object NativePlayback {

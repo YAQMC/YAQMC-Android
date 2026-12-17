@@ -152,7 +152,7 @@ internal fun NativeLyricPresetPreview(
                         .clip(if (displayed.layout == "vinyl") CircleShape else MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center) {
-                        Text("♫", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Icon(NativeIcons.Music, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     if (!displayed.artworkLocked) PresetLayerMoveHandle(NativeLyricHeaderLayer.Artwork,
                         preset.headerOffset(NativeLyricHeaderLayer.Artwork), layerWidthPixels,
@@ -278,25 +278,31 @@ internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: 
 
     LazyColumn(
         Modifier.fillMaxSize().testTag("lyric-presets"),
-        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { pluginOptions() }
         item {
-            Text(stringResource(R.string.native_preset_select), style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (nativeBuiltinLyricPresets + settings.normalized().custom).forEach { preset ->
-                    NativeToggleButton(checked = settings.selectedId == preset.id, onCheckedChange = { change(settings.select(preset.id)) },
-                        modifier = Modifier.testTag("preset-${preset.id}")) { Text(nativePresetName(preset)) }
+            NativeSettingsGroup(stringResource(R.string.native_preset_select)) {
+                NativeSettingsBlock {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (nativeBuiltinLyricPresets + settings.normalized().custom).forEach { preset ->
+                            NativeToggleButton(checked = settings.selectedId == preset.id, onCheckedChange = { change(settings.select(preset.id)) },
+                                modifier = Modifier.testTag("preset-${preset.id}")) { Text(nativePresetName(preset)) }
+                        }
+                    }
                 }
             }
         }
         item {
-            Text(stringResource(R.string.native_preset_preview_mode), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NativeToggleButton(checked = !previewWide, onCheckedChange = { previewWide = false },
-                    modifier = Modifier.testTag("preset-preview-device")) { Text(stringResource(R.string.native_preset_preview_device)) }
-                NativeToggleButton(checked = previewWide, onCheckedChange = { previewWide = true },
-                    modifier = Modifier.testTag("preset-preview-wide")) { Text(stringResource(R.string.native_preset_preview_wide)) }
+            NativeSettingsGroup(stringResource(R.string.native_preset_preview_mode)) {
+                NativeSettingsBlock {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NativeToggleButton(checked = !previewWide, onCheckedChange = { previewWide = false },
+                            modifier = Modifier.testTag("preset-preview-device")) { Text(stringResource(R.string.native_preset_preview_device)) }
+                        NativeToggleButton(checked = previewWide, onCheckedChange = { previewWide = true },
+                            modifier = Modifier.testTag("preset-preview-wide")) { Text(stringResource(R.string.native_preset_preview_wide)) }
+                    }
+                }
             }
         }
         item {
@@ -321,47 +327,51 @@ internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: 
             Text(stringResource(R.string.native_preset_move_hint), style = MaterialTheme.typography.bodySmall)
         }
         item {
-            if (!builtin) OutlinedTextField(draft.name,
-                onValueChange = { edit(draft.copy(name = it.take(48))) },
-                label = { Text(stringResource(R.string.native_preset_name)) },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
-            PreferenceChoices(stringResource(R.string.native_preset_layout), draft.layout, listOf(
-                "classic" to stringResource(R.string.native_preset_classic),
-                "immersive" to stringResource(R.string.native_preset_immersive),
-                "vinyl" to stringResource(R.string.native_preset_vinyl),
-            )) { edit(draft.copy(layout = it)) }
-            PreferenceSlider(stringResource(R.string.native_preset_lyrics_share), draft.lyricsFraction, 0.35f..0.75f,
-                "${(draft.lyricsFraction * 100).toInt()}%") { edit(draft.copy(lyricsFraction = it)) }
-            PreferenceSlider(stringResource(R.string.native_preset_artwork_size), draft.artworkScale, 0.7f..1.35f,
-                "${(draft.artworkScale * 100).toInt()}%") { edit(draft.copy(artworkScale = it)) }
-            PreferenceSwitch(stringResource(R.string.native_preset_show_artwork), draft.showArtwork,
-                modifier = Modifier.testTag("preset-artwork-visible")) { edit(draft.copy(showArtwork = it)) }
-            PreferenceSwitch(stringResource(R.string.native_preset_show_metadata), draft.showMetadata,
-                modifier = Modifier.testTag("preset-metadata-visible")) { edit(draft.copy(showMetadata = it)) }
-            PreferenceSwitch(stringResource(R.string.native_preset_metadata_first), draft.metadataFirst,
-                modifier = Modifier.testTag("preset-metadata-first")) { edit(draft.copy(metadataFirst = it)) }
-            PreferenceSlider(stringResource(R.string.native_preset_metadata_size), draft.metadataScale,
-                0.7f..1.35f, "${(draft.metadataScale * 100).toInt()}%") {
-                edit(draft.copy(metadataScale = it))
+            NativeSettingsGroup {
+            NativeSettingsBlock {
+                    if (!builtin) OutlinedTextField(draft.name,
+                        onValueChange = { edit(draft.copy(name = it.take(48))) },
+                        label = { Text(stringResource(R.string.native_preset_name)) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    PreferenceChoices(stringResource(R.string.native_preset_layout), draft.layout, listOf(
+                        "classic" to stringResource(R.string.native_preset_classic),
+                        "immersive" to stringResource(R.string.native_preset_immersive),
+                        "vinyl" to stringResource(R.string.native_preset_vinyl),
+                    )) { edit(draft.copy(layout = it)) }
+                    PreferenceSlider(stringResource(R.string.native_preset_lyrics_share), draft.lyricsFraction, 0.35f..0.75f,
+                        "${(draft.lyricsFraction * 100).toInt()}%") { edit(draft.copy(lyricsFraction = it)) }
+                    PreferenceSlider(stringResource(R.string.native_preset_artwork_size), draft.artworkScale, 0.7f..1.35f,
+                        "${(draft.artworkScale * 100).toInt()}%") { edit(draft.copy(artworkScale = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_preset_show_artwork), draft.showArtwork,
+                        modifier = Modifier.testTag("preset-artwork-visible")) { edit(draft.copy(showArtwork = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_preset_show_metadata), draft.showMetadata,
+                        modifier = Modifier.testTag("preset-metadata-visible")) { edit(draft.copy(showMetadata = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_preset_metadata_first), draft.metadataFirst,
+                        modifier = Modifier.testTag("preset-metadata-first")) { edit(draft.copy(metadataFirst = it)) }
+                    PreferenceSlider(stringResource(R.string.native_preset_metadata_size), draft.metadataScale,
+                        0.7f..1.35f, "${(draft.metadataScale * 100).toInt()}%") {
+                        edit(draft.copy(metadataScale = it))
+                    }
+                    PreferenceSwitch(stringResource(R.string.native_preset_lock_artwork), draft.artworkLocked,
+                        modifier = Modifier.testTag("preset-artwork-locked")) { edit(draft.copy(artworkLocked = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_preset_lock_metadata), draft.metadataLocked,
+                        modifier = Modifier.testTag("preset-metadata-locked")) { edit(draft.copy(metadataLocked = it)) }
+                    PreferenceSwitch(stringResource(R.string.native_preset_artwork_on_top), draft.artworkOnTop,
+                        modifier = Modifier.testTag("preset-artwork-on-top")) { edit(draft.copy(artworkOnTop = it)) }
+                    PreferenceSlider(stringResource(R.string.native_preset_lyrics_size), draft.lyricsScale,
+                        0.7f..1.35f, "${(draft.lyricsScale * 100).toInt()}%") {
+                        edit(draft.copy(lyricsScale = it))
+                    }
+                    PreferenceSwitch(stringResource(R.string.native_preset_lock_lyrics), draft.lyricsLocked,
+                        modifier = Modifier.testTag("preset-lyrics-locked")) { edit(draft.copy(lyricsLocked = it)) }
+                    PreferenceSlider(stringResource(R.string.native_preset_transport_size), draft.transportScale,
+                        0.7f..1.35f, "${(draft.transportScale * 100).toInt()}%") {
+                        edit(draft.copy(transportScale = it))
+                    }
+                    PreferenceSwitch(stringResource(R.string.native_preset_lock_transport), draft.transportLocked,
+                        modifier = Modifier.testTag("preset-transport-locked")) { edit(draft.copy(transportLocked = it)) }
             }
-            PreferenceSwitch(stringResource(R.string.native_preset_lock_artwork), draft.artworkLocked,
-                modifier = Modifier.testTag("preset-artwork-locked")) { edit(draft.copy(artworkLocked = it)) }
-            PreferenceSwitch(stringResource(R.string.native_preset_lock_metadata), draft.metadataLocked,
-                modifier = Modifier.testTag("preset-metadata-locked")) { edit(draft.copy(metadataLocked = it)) }
-            PreferenceSwitch(stringResource(R.string.native_preset_artwork_on_top), draft.artworkOnTop,
-                modifier = Modifier.testTag("preset-artwork-on-top")) { edit(draft.copy(artworkOnTop = it)) }
-            PreferenceSlider(stringResource(R.string.native_preset_lyrics_size), draft.lyricsScale,
-                0.7f..1.35f, "${(draft.lyricsScale * 100).toInt()}%") {
-                edit(draft.copy(lyricsScale = it))
-            }
-            PreferenceSwitch(stringResource(R.string.native_preset_lock_lyrics), draft.lyricsLocked,
-                modifier = Modifier.testTag("preset-lyrics-locked")) { edit(draft.copy(lyricsLocked = it)) }
-            PreferenceSlider(stringResource(R.string.native_preset_transport_size), draft.transportScale,
-                0.7f..1.35f, "${(draft.transportScale * 100).toInt()}%") {
-                edit(draft.copy(transportScale = it))
-            }
-            PreferenceSwitch(stringResource(R.string.native_preset_lock_transport), draft.transportLocked,
-                modifier = Modifier.testTag("preset-transport-locked")) { edit(draft.copy(transportLocked = it)) }
+        }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

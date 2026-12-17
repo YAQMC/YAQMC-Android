@@ -51,16 +51,15 @@ internal fun NativePluginManager(model: NativeViewModel) {
         if (state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
         item {
-            ListItem(
-                supportingContent = { Text(stringResource(R.string.native_plugin_safe_mode_summary)) },
-                trailingContent = { Switch(state.resources.optBoolean("safeMode"), null) },
-                modifier = Modifier.fillMaxWidth().testTag("plugin-safe-mode").toggleable(state.resources.optBoolean("safeMode"), enabled = !state.busy, role = Role.Switch, onValueChange = controller::safeMode),
-            ) { Text(stringResource(R.string.native_plugin_safe_mode)) }
+            NativeSettingsGroup {
+                NativeSwitchRow(stringResource(R.string.native_plugin_safe_mode), stringResource(R.string.native_plugin_safe_mode_summary),
+                    state.resources.optBoolean("safeMode"), controller::safeMode, tag = "plugin-safe-mode", enabled = !state.busy)
+            }
         }
         if (state.loaded && state.records.isEmpty()) item { Text(stringResource(R.string.native_plugin_empty)) }
         items(state.records, key = { it.text("id") }) { record ->
             val id = record.text("id")
-            OutlinedCard(Modifier.fillMaxWidth().testTag("plugin-card-$id")) {
+            NativeTonalSurface(Modifier.testTag("plugin-card-$id")) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(record.text("name", id), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.native_plugin_status, record.text("version"), stringResource(pluginStatus(record.text("status")))), style = MaterialTheme.typography.bodySmall)
@@ -81,13 +80,13 @@ internal fun NativePluginManager(model: NativeViewModel) {
                 }
             }
         }
-        if (state.updates.isNotEmpty()) item { Text(stringResource(R.string.native_plugin_updates), style = MaterialTheme.typography.titleMedium) }
+        if (state.updates.isNotEmpty()) item { NativeSectionTitle(stringResource(R.string.native_plugin_updates)) }
         items(state.updates, key = { it.text("operationId") }) { operation -> NativePluginUpdate(operation, state.busy, controller) }
         item {
-            ListItem(
-                trailingContent = { Switch(state.resources.optBoolean("developerMode"), null) },
-                modifier = Modifier.fillMaxWidth().toggleable(state.resources.optBoolean("developerMode"), enabled = !state.busy, role = Role.Switch, onValueChange = controller::developerMode),
-            ) { Text(stringResource(R.string.native_plugin_developer_mode)) }
+            NativeSettingsGroup {
+                NativeSwitchRow(stringResource(R.string.native_plugin_developer_mode), "", state.resources.optBoolean("developerMode"),
+                    controller::developerMode, enabled = !state.busy)
+            }
         }
     }
     if (shortcuts) NativePluginShortcutsDialog(contributions.optJSONArray("shortcuts").objects(), controller) { shortcuts = false }
@@ -254,7 +253,7 @@ private fun NativePluginUpdate(operation: JSONObject, busy: Boolean, controller:
     var grants by remember(operation.text("operationId"), preview?.toString()) { mutableStateOf(preview?.optJSONArray("grantedPermissions").strings().toSet()) }
     val changes = preview?.optJSONArray("confirmations").strings() + preview?.optJSONArray("sessionChanges").strings()
     var confirmed by remember(operation.text("operationId"), changes) { mutableStateOf(false) }
-    OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    NativeTonalSurface { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(preview?.text("name") ?: operation.text("pluginId"), style = MaterialTheme.typography.titleMedium)
         Text(pluginUpdateLabel(operation.text("phase")))
         preview?.let { Text(stringResource(R.string.native_plugin_release, it.text("version"), it.text("sha256")), style = MaterialTheme.typography.bodySmall) }
@@ -291,19 +290,21 @@ internal fun NativePluginStore(model: NativeViewModel) {
     LaunchedEffect(Unit) { model.plugins.searchStore(query) }
     LazyColumn(Modifier.fillMaxSize().testTag("plugin-store"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { OutlinedTextField(query.text, { query = query.copy(text = it) }, label = { Text(stringResource(R.string.native_plugin_search_hint)) }, modifier = Modifier.fillMaxWidth()) }
-        item { PreferenceChoices(stringResource(R.string.native_plugin_search_filter), query.filter, listOf("all" to stringResource(R.string.native_plugin_filter_all), "name" to stringResource(R.string.native_plugin_filter_name), "description" to stringResource(R.string.native_plugin_filter_description), "author" to stringResource(R.string.native_plugin_filter_author), "repository" to stringResource(R.string.native_plugin_filter_repository))) { query = query.copy(filter = it) } }
-        item {
-            PreferenceChoices(stringResource(R.string.native_plugin_category), query.category, listOf(
-                "all" to stringResource(R.string.native_plugin_filter_all),
-                "theme" to stringResource(R.string.native_plugin_category_theme),
-                "ui" to stringResource(R.string.native_plugin_category_ui),
-                "page" to stringResource(R.string.native_plugin_category_page),
-                "provider" to stringResource(R.string.native_plugin_category_provider),
-                "lyrics" to stringResource(R.string.native_plugin_category_lyrics),
-                "tool" to stringResource(R.string.native_plugin_category_tool),
-            )) { query = query.copy(category = it) }
-        }
-        item { PreferenceChoices(stringResource(R.string.native_plugin_search_sort), query.sort, listOf("best-match" to stringResource(R.string.native_plugin_sort_match), "stars" to stringResource(R.string.native_plugin_sort_stars), "updated" to stringResource(R.string.native_plugin_sort_updated))) { query = query.copy(sort = it) } }
+        item { NativeSettingsGroup {
+            NativeSettingsBlock {
+                PreferenceChoices(stringResource(R.string.native_plugin_search_filter), query.filter, listOf("all" to stringResource(R.string.native_plugin_filter_all), "name" to stringResource(R.string.native_plugin_filter_name), "description" to stringResource(R.string.native_plugin_filter_description), "author" to stringResource(R.string.native_plugin_filter_author), "repository" to stringResource(R.string.native_plugin_filter_repository))) { query = query.copy(filter = it) }
+                PreferenceChoices(stringResource(R.string.native_plugin_category), query.category, listOf(
+                    "all" to stringResource(R.string.native_plugin_filter_all),
+                    "theme" to stringResource(R.string.native_plugin_category_theme),
+                    "ui" to stringResource(R.string.native_plugin_category_ui),
+                    "page" to stringResource(R.string.native_plugin_category_page),
+                    "provider" to stringResource(R.string.native_plugin_category_provider),
+                    "lyrics" to stringResource(R.string.native_plugin_category_lyrics),
+                    "tool" to stringResource(R.string.native_plugin_category_tool),
+                )) { query = query.copy(category = it) }
+                PreferenceChoices(stringResource(R.string.native_plugin_search_sort), query.sort, listOf("best-match" to stringResource(R.string.native_plugin_sort_match), "stars" to stringResource(R.string.native_plugin_sort_stars), "updated" to stringResource(R.string.native_plugin_sort_updated))) { query = query.copy(sort = it) }
+            }
+        } }
         item { NativeButton(onClick = { releases = null; model.plugins.searchStore(query) }, enabled = !state.busy) { Text(stringResource(R.string.native_search)) } }
         if (state.busy) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
@@ -315,7 +316,9 @@ internal fun NativePluginStore(model: NativeViewModel) {
             )
         }
         if (state.storeQuery == query && state.storePage.optBoolean("hasMore")) item { NativeTextButton(onClick = { model.plugins.searchStore(query, state.storePage.optInt("page", 1) + 1) }, enabled = !state.busy) { Text(stringResource(R.string.native_plugin_load_more)) } }
-        item { PreferenceSwitch(stringResource(R.string.native_plugin_include_prereleases), includePrereleases) { includePrereleases = it; releases = null } }
+        item { NativeSettingsGroup { NativeSettingsBlock {
+            PreferenceSwitch(stringResource(R.string.native_plugin_include_prereleases), includePrereleases) { includePrereleases = it; releases = null }
+        } } }
         if (state.storePage.optBoolean("stale")) item { Text(stringResource(R.string.native_stale)) }
         releases?.let { page -> items(page.optJSONArray("releases").objects(), key = { it.optLong("id") }) { release ->
             Column { Text(release.text("name", release.text("tagName")), style = MaterialTheme.typography.titleMedium)

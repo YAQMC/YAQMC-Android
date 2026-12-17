@@ -2,20 +2,24 @@
 
 package org.yaqmc.android.nativeui
 
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
@@ -70,7 +74,7 @@ internal data class NativeStatisticsState(
 internal fun NativeStatistics(model: NativeViewModel) {
     var section by rememberSaveable { mutableStateOf("local") }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NativeToggleButton(section == "local", { section = "local" },
                 modifier = Modifier.testTag("statistics-section-local")) { Text(stringResource(R.string.native_stats_local)) }
@@ -92,9 +96,10 @@ private fun LocalStatistics(model: NativeViewModel) {
     val ranges = listOf("7-days" to R.string.native_stats_7_days,
         "30-days" to R.string.native_stats_30_days, "365-days" to R.string.native_stats_365_days,
         "all-time" to R.string.native_stats_all_time)
-    LazyColumn(Modifier.fillMaxSize().testTag("statistics-list"), contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("statistics-list"),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ranges.forEach { (range, label) ->
                 NativeToggleButton(checked = state.range == range, onCheckedChange = { model.loadStatistics(range) },
                     enabled = !state.clearing, modifier = Modifier.testTag("statistics-" + range)) { Text(stringResource(label)) }
@@ -107,55 +112,71 @@ private fun LocalStatistics(model: NativeViewModel) {
         } }
         val snapshot = state.snapshot
         if (snapshot != null) {
-            item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatisticMetric(R.string.native_stats_listening, listeningDuration(snapshot.listeningMs))
-                StatisticMetric(R.string.native_stats_plays, snapshot.playCount.toString())
-                StatisticMetric(R.string.native_stats_completed, snapshot.completed.toString())
-                StatisticMetric(R.string.native_stats_skip_rate,
-                    String.format(Locale.ROOT, "%.1f%%", snapshot.skipRate * 100))
+            item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StatisticMetricCard(R.string.native_stats_listening, listeningDuration(snapshot.listeningMs), Modifier.weight(1f))
+                    StatisticMetricCard(R.string.native_stats_plays, snapshot.playCount.toString(), Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StatisticMetricCard(R.string.native_stats_completed, snapshot.completed.toString(), Modifier.weight(1f))
+                    StatisticMetricCard(R.string.native_stats_skip_rate,
+                        String.format(Locale.ROOT, "%.1f%%", snapshot.skipRate * 100), Modifier.weight(1f))
+                }
             } }
             if (snapshot.recordCount == 0L) item {
-                Text(stringResource(R.string.native_stats_empty), modifier = Modifier.testTag("statistics-empty"))
+                StatisticsCard {
+                    Text(stringResource(R.string.native_stats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("statistics-empty"))
+                }
             } else {
                 if (snapshot.daily.isNotEmpty()) {
                     val max = snapshot.daily.maxOf { it.listenedMs }.coerceAtLeast(1)
-                    item { Text(stringResource(R.string.native_stats_trend), style = MaterialTheme.typography.titleLarge) }
-                    item { LazyRow(Modifier.fillMaxWidth().testTag("statistics-trend"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(snapshot.daily, key = { it.startMs }) { day ->
-                            Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.BottomCenter) {
-                                    Box(Modifier.width(20.dp).fillMaxHeight((day.listenedMs.toFloat() / max.toFloat()).coerceIn(0.02f, 1f))
-                                        .background(MaterialTheme.colorScheme.primary))
-                                }
-                                Text(DateFormat.getDateInstance(DateFormat.SHORT, locale).format(Date(day.startMs)),
-                                    style = MaterialTheme.typography.labelSmall)
-                                Text(listeningDuration(day.listenedMs), style = MaterialTheme.typography.labelSmall)
-                            }
+                    item { StatisticsSectionTitle(R.string.native_stats_trend) }
+                    item { StatisticsCard(contentPadding = PaddingValues(vertical = 14.dp)) {
+                        LazyRow(Modifier.fillMaxWidth().testTag("statistics-trend"),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = if (snapshot.daily.size <= 5) Arrangement.SpaceEvenly
+                                else Arrangement.spacedBy(8.dp)) {
+                            items(snapshot.daily, key = { it.startMs }) { day -> TrendBar(day, max, locale) }
                         }
                     } }
                 }
-                item { Text(stringResource(R.string.native_top_songs), style = MaterialTheme.typography.titleLarge) }
-                items(snapshot.songs) { StatisticEntry(it, "song", model) }
-                item { Text(stringResource(R.string.native_stats_artists), style = MaterialTheme.typography.titleLarge) }
-                items(snapshot.artists) { StatisticEntry(it, "artist", model) }
-                item { Text(stringResource(R.string.native_stats_albums), style = MaterialTheme.typography.titleLarge) }
-                items(snapshot.albums) { StatisticEntry(it, "album", model) }
-                item { StatisticDimensions(R.string.native_stats_qualities, snapshot.qualities, quality = true) }
-                item { StatisticDimensions(R.string.native_stats_providers, snapshot.providers, quality = false) }
+                if (snapshot.songs.isNotEmpty()) {
+                    item { StatisticsSectionTitle(R.string.native_top_songs) }
+                    item { StatisticsEntityCard(snapshot.songs, "song", model) }
+                }
+                if (snapshot.artists.isNotEmpty()) {
+                    item { StatisticsSectionTitle(R.string.native_stats_artists) }
+                    item { StatisticsEntityCard(snapshot.artists, "artist", model) }
+                }
+                if (snapshot.albums.isNotEmpty()) {
+                    item { StatisticsSectionTitle(R.string.native_stats_albums) }
+                    item { StatisticsEntityCard(snapshot.albums, "album", model) }
+                }
+                if (snapshot.qualities.isNotEmpty()) {
+                    item { StatisticsSectionTitle(R.string.native_stats_qualities) }
+                    item { StatisticsDimensionsCard(snapshot.qualities, quality = true) }
+                }
+                if (snapshot.providers.isNotEmpty()) {
+                    item { StatisticsSectionTitle(R.string.native_stats_providers) }
+                    item { StatisticsDimensionsCard(snapshot.providers, quality = false) }
+                }
             }
-            item { Text(stringResource(R.string.native_stats_storage, readableBytes(snapshot.databaseBytes))) }
-            item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("json" to R.string.native_stats_export_json, "csv" to R.string.native_stats_export_csv).forEach { (format, label) ->
-                    NativeOutlinedButton(enabled = state.exporting == null && !state.clearing,
-                        onClick = { model.exportStatistics(format, context) }, modifier = Modifier.testTag("statistics-export-$format")) {
-                        Text(stringResource(if (state.exporting == format) R.string.native_stats_exporting else label))
+            item { StatisticsCard {
+                Text(stringResource(R.string.native_stats_storage, readableBytes(snapshot.databaseBytes)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("json" to R.string.native_stats_export_json, "csv" to R.string.native_stats_export_csv).forEach { (format, label) ->
+                        NativeOutlinedButton(enabled = state.exporting == null && !state.clearing,
+                            onClick = { model.exportStatistics(format, context) }, modifier = Modifier.testTag("statistics-export-$format")) {
+                            Text(stringResource(if (state.exporting == format) R.string.native_stats_exporting else label))
+                        }
+                    }
+                    NativeOutlinedButton(enabled = !state.clearing && state.exporting == null, onClick = { confirmClear = true }) {
+                        Text(stringResource(R.string.native_stats_clear), color = MaterialTheme.colorScheme.error)
                     }
                 }
-            } }
-            item { NativeOutlinedButton(enabled = !state.clearing && state.exporting == null, onClick = { confirmClear = true }) {
-                Text(stringResource(R.string.native_stats_clear))
             } }
         }
     }
@@ -164,35 +185,89 @@ private fun LocalStatistics(model: NativeViewModel) {
 }
 
 @Composable
-private fun StatisticMetric(label: Int, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(label)); Text(value, fontWeight = FontWeight.SemiBold)
-    }
+internal fun StatisticsSectionTitle(title: Int) {
+    NativeSectionTitle(stringResource(title), Modifier.padding(top = 4.dp))
 }
-@UnstableApi
+
 @Composable
-private fun StatisticEntry(item: StatisticsEntity, kind: String, model: NativeViewModel) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        NativeTextButton(onClick = { model.navigate(NativeRoute(kind, item.id)) },
-            enabled = item.providerId == "qqmusic" && item.id.isNotBlank(), modifier = Modifier.weight(1f)) {
-            Column {
-                Text(item.title.ifBlank { item.id })
-                if (item.subtitle.isNotBlank()) Text(item.subtitle, style = MaterialTheme.typography.bodySmall)
-            }
+internal fun StatisticsCard(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable ColumnScope.() -> Unit) {
+    NativeTonalSurface(modifier) { Column(Modifier.padding(contentPadding), content = content) }
+}
+
+@Composable
+private fun StatisticMetricCard(label: Int, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.largeIncreased, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(listeningDuration(item.listenedMs), style = MaterialTheme.typography.bodySmall)
     }
 }
+
 @Composable
-private fun StatisticDimensions(title: Int, items: List<StatisticsDimension>, quality: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
-        items.forEach { item ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (quality) stringResource(NativePlayback.qualityLabel(item.label.ifBlank { "unknown" }))
-                    else if (item.label == "qqmusic") stringResource(R.string.native_stats_qqmusic)
-                    else item.label.ifBlank { stringResource(R.string.native_unknown) })
-                Text(listeningDuration(item.listenedMs))
+private fun TrendBar(day: StatisticsDay, max: Long, locale: Locale) {
+    Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.height(96.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.width(24.dp).fillMaxHeight((day.listenedMs.toFloat() / max.toFloat()).coerceIn(0.03f, 1f))
+                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                .background(MaterialTheme.colorScheme.primary))
+        }
+        Text(DateFormat.getDateInstance(DateFormat.SHORT, locale).format(Date(day.startMs)),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(listeningDuration(day.listenedMs), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+@Composable
+private fun StatisticsEntityCard(items: List<StatisticsEntity>, kind: String, model: NativeViewModel) {
+    NativeTonalSurface {
+        items.forEachIndexed { index, item ->
+            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            StatisticEntry(index, item, kind, model)
+        }
+    }
+}
+
+@Composable
+private fun StatisticEntry(index: Int, item: StatisticsEntity, kind: String, model: NativeViewModel) {
+    val enabled = item.providerId == "qqmusic" && item.id.isNotBlank()
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { model.navigate(NativeRoute(kind, item.id)) }
+        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text((index + 1).toString(), modifier = Modifier.width(26.dp), style = MaterialTheme.typography.labelLarge,
+            color = if (index < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            Text(item.title.ifBlank { item.id }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.subtitle.isNotBlank()) Text(item.subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(listeningDuration(item.listenedMs), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun StatisticsDimensionsCard(items: List<StatisticsDimension>, quality: Boolean) {
+    val max = items.maxOf { it.listenedMs }.coerceAtLeast(1)
+    StatisticsCard {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            items.forEach { item ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (quality) stringResource(NativePlayback.qualityLabel(item.label.ifBlank { "unknown" }))
+                            else if (item.label == "qqmusic") stringResource(R.string.native_stats_qqmusic)
+                            else item.label.ifBlank { stringResource(R.string.native_unknown) })
+                        Text(listeningDuration(item.listenedMs), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    LinearProgressIndicator(progress = { (item.listenedMs.toFloat() / max.toFloat()).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp))
+                }
             }
         }
     }

@@ -8,8 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -111,16 +111,29 @@ internal fun Settings(model: NativeViewModel) {
         confirmButton = { NativeTextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
 }
 
+/** M3 Expressive tonal container shared by settings groups, info cards and plugin panels. */
+@Composable
+internal fun NativeTonalSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.largeIncreased,
+        color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Column(content = content)
+    }
+}
+
+/** Page-level section heading used across browsing and statistics screens. */
+@Composable
+internal fun NativeSectionTitle(title: String, modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleLarge) {
+    Text(title, modifier, style = style, fontWeight = FontWeight.SemiBold)
+}
+
 /** M3 Expressive settings section: a quiet label above a tonal container grouping related rows. */
 @Composable
 internal fun NativeSettingsGroup(title: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
         if (title != null) Text(title, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.largeIncreased,
-            color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface) {
-            Column(content = content)
-        }
+        NativeTonalSurface(content = content)
     }
 }
 
@@ -139,7 +152,7 @@ internal fun NativeSettingsBlock(modifier: Modifier = Modifier, content: @Compos
 internal fun NativeSettingRow(title: String, summary: String = "", tag: String = "", enabled: Boolean = true, click: () -> Unit) {
     ListItem(
         supportingContent = if (summary.isBlank()) null else ({ Text(summary) }),
-        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+        trailingContent = { Icon(NativeIcons.ChevronRight, null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, onClick = click),
     ) { Text(title) }

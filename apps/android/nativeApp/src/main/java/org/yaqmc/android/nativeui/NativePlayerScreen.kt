@@ -12,10 +12,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -27,7 +23,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -68,7 +63,7 @@ internal fun NowPlaying(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }, modifier = Modifier.testTag("player-collapse")) {
-                Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.native_player_collapse), Modifier.size(30.dp))
+                Icon(NativeIcons.ChevronDown, stringResource(R.string.native_player_collapse), Modifier.size(30.dp))
             }
             PlayerTabs(pager, presetLayout, selectPage, Modifier.weight(1f))
             if (track != null) TrackMenu(track, model, share, playbackOptions = true, presetLayout = { selectPresetLayout(true) })
@@ -259,7 +254,7 @@ private fun PlayerFavorite(track: Track, model: NativeViewModel) {
         onClick = { model.favorite(track) }, size = NativeIconButtonSize.Small,
         modifier = Modifier.testTag("player-favorite")) {
         if (track.key in pending) CircularWavyProgressIndicator(Modifier.size(20.dp), stroke = with(LocalDensity.current) { Stroke(width = 2.dp.toPx()) })
-        else Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+        else Icon(if (favorite) NativeIcons.HeartFilled else NativeIcons.Heart,
             stringResource(if (favorite) R.string.native_unfavorite else R.string.native_favorite),
             Modifier.size(NativeIconButtonSize.Small.iconSize()),
             tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f))
@@ -306,21 +301,21 @@ private fun PlayerControls(player: PlayerState, model: NativeViewModel, modifier
             val transport = NativeIconButtonSize.Medium
             val playSize = if (compact) NativeIconButtonSize.Medium else NativeIconButtonSize.Large
             NativeIconButton(onClick = { model.command("player_previous") }, size = transport) {
-                Icon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.native_previous),
+                Icon(NativeIcons.SkipBack, stringResource(R.string.native_previous),
                     Modifier.size(transport.iconSize()))
             }
             NativeFilledIconButton(onClick = { model.command("player_toggle") }, size = playSize,
                 modifier = Modifier.testTag("player-toggle")) {
-                Icon(painterResource(if (player.playing) R.drawable.ic_player_pause else R.drawable.ic_player_play_arrow),
+                Icon(if (player.playing) NativeIcons.Pause else NativeIcons.Play,
                     stringResource(if (player.playing) R.string.native_pause else R.string.native_play),
                     Modifier.size(playSize.iconSize()))
             }
             NativeIconButton(onClick = { model.command("player_next") }, size = transport) {
-                Icon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.native_next),
+                Icon(NativeIcons.SkipForward, stringResource(R.string.native_next),
                     Modifier.size(transport.iconSize()))
             }
             NativeIconButton(onClick = { model.openQueue() }, size = NativeIconButtonSize.Small) {
-                Icon(painterResource(R.drawable.ic_player_queue_music), stringResource(R.string.native_queue),
+                Icon(NativeIcons.ListMusic, stringResource(R.string.native_queue),
                     Modifier.size(NativeIconButtonSize.Small.iconSize()),
                     tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
             }

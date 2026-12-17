@@ -50,7 +50,7 @@ internal fun NativeComments(model: NativeViewModel, route: NativeRoute) {
     }
     LazyColumn(Modifier.fillMaxSize().testTag("comments-list"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text(route.query, style = MaterialTheme.typography.titleMedium)
+            NativeSectionTitle(route.query)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (parent != null) NativeTextButton(onClick = { parent = null }) { Text(stringResource(R.string.native_comments_back)) }
                 else {
@@ -68,7 +68,7 @@ internal fun NativeComments(model: NativeViewModel, route: NativeRoute) {
             parent?.let { Text(it.text("content"), style = MaterialTheme.typography.bodyMedium) }
         }
         items(rows, key = { it.text("id") }) { comment ->
-            OutlinedCard(Modifier.fillMaxWidth()) {
+            NativeTonalSurface {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(comment.text("author"), style = MaterialTheme.typography.titleSmall)
                     Text(comment.text("content"))

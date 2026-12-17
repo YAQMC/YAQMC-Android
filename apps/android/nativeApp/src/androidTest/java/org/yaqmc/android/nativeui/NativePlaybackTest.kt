@@ -380,39 +380,23 @@ class NativePlaybackTest {
         } finally { compose.mainClock.autoAdvance = true }
     }
 
-    @Test fun queuePanelShowsIntermediateFramesAndReturnsToThePlayer() {
+    @Test fun queueOpensAsHalfHeightSheetOverThePlayerAndDismisses() {
         install("player", chinese = true)
-        compose.runOnIdle { model.setAppearance(model.preferences.value.appearance.copy(fontScale = 130)) }
-        compose.waitUntil(5000) { model.preferences.value.appearance.fontScale == 130 }
-        val source = compose.onNodeWithTag("player-surface")
-        val queue = compose.onNodeWithTag("queue-surface")
-        val top = source.getUnclippedBoundsInRoot().top
-        compose.mainClock.autoAdvance = false
-        try {
-            compose.onNodeWithContentDescription("播放队列").performClick()
-            compose.mainClock.advanceTimeByFrame()
-            compose.mainClock.advanceTimeBy(32)
-            source.assertIsDisplayed()
-            compose.mainClock.advanceTimeBy(64)
-            val entering = queue.getUnclippedBoundsInRoot().top
-            assertTrue("Queue should still be entering", entering > top + 1.dp)
-            capture("queue-panel-opening")
-            compose.mainClock.advanceTimeBy(400)
-            assertEquals(top, queue.getUnclippedBoundsInRoot().top)
-            source.assertDoesNotExist()
-            compose.onNodeWithText("播放队列 · 4").assertIsDisplayed()
-            compose.onNodeWithText("归途", useUnmergedTree = true).assertIsDisplayed()
-
-            compose.onNodeWithContentDescription("返回").performClick()
-            compose.mainClock.advanceTimeByFrame()
-            compose.mainClock.advanceTimeBy(64)
-            assertTrue("Queue should be sliding down", queue.getUnclippedBoundsInRoot().top > top + 1.dp)
-            capture("queue-panel-closing")
-            compose.mainClock.advanceTimeBy(400)
-            queue.assertDoesNotExist()
-            assertEquals(top, source.getUnclippedBoundsInRoot().top)
-            assertFalse(core.calls.any { it.first.startsWith("player_") })
-        } finally { compose.mainClock.autoAdvance = true }
+        compose.onNodeWithContentDescription("播放队列").performClick()
+        compose.onNodeWithTag("queue-surface").assertIsDisplayed()
+        compose.onNodeWithTag("queue-list").assertIsDisplayed()
+        compose.onNodeWithText("播放队列 · 4").assertIsDisplayed()
+        compose.onNodeWithText("归途", useUnmergedTree = true).assertIsDisplayed()
+        capture("queue-sheet")
+        val screenHeight = compose.activity.resources.displayMetrics.heightPixels / compose.density.density
+        val sheet = compose.onNodeWithTag("queue-surface").getUnclippedBoundsInRoot()
+        assertTrue("Queue sheet starts in the lower half of the screen", sheet.top > (screenHeight * 0.3f).dp)
+        assertTrue("Queue sheet starts in the lower half of the screen", sheet.top < (screenHeight * 0.7f).dp)
+        compose.onNodeWithTag("player-surface").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(model.back()) }
+        compose.onNodeWithTag("queue-surface").assertDoesNotExist()
+        compose.onNodeWithTag("player-surface").assertIsDisplayed()
+        assertFalse(core.calls.any { it.first.startsWith("player_") })
     }
 
     @Test fun browsingTransitionMovesOnlyThePageContent() {
@@ -710,12 +694,18 @@ class NativePlaybackTest {
         capture("playback-network-quality-picker")
     }
 
-    @Test fun miniPlayerHasPreviousQueueQualityAndShareWithoutNavigatingUnexpectedly() {
+    @Test fun miniPlayerSwipesAndKeepsPlayQueueAndMenuWithoutNavigatingUnexpectedly() {
         install("home")
-        compose.onNodeWithContentDescription("Previous track").performClick()
-        awaitCall("player_previous")
+        compose.onNodeWithTag("mini-player-open").performTouchInput { swipeLeft() }
+        compose.waitUntil(5000) { core.calls.count { it.first == "player_next" } == 1 }
+        compose.onNodeWithTag("mini-player-open").performTouchInput { swipeRight() }
+        compose.waitUntil(5000) { core.calls.count { it.first == "player_previous" } == 1 }
+        compose.runOnIdle { assertEquals("home", model.route.value.kind) }
         compose.onNodeWithContentDescription("More actions for Current song").performClick()
-        compose.onNodeWithText("Play queue").performClick()
+        compose.onNodeWithText("Play queue").assertDoesNotExist()
+        compose.onNodeWithText("Select audio quality").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Play queue").performClick()
         compose.runOnIdle { assertEquals("queue", model.route.value.kind) }
         compose.onNodeWithTag("queue-row-e3").performClick()
         awaitCall("player_play_queue_entry")

@@ -5,9 +5,6 @@ package org.yaqmc.android.nativeui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,14 +32,14 @@ internal fun AccountMembership(account: AccountUi) {
     NativeSettingsGroup(stringResource(R.string.native_membership)) {
         if (account.identity.isNotBlank()) {
             ListItem(
-                leadingContent = { Icon(Icons.Default.AccountCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                leadingContent = { Icon(NativeIcons.CircleUserRound, null, tint = MaterialTheme.colorScheme.primary) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             ) { Text(account.identity) }
         }
         if (account.identity.isNotBlank() && membership != null) NativeSettingsDivider()
         membership?.let { membership ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(NativeIcons.StarFilled, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -70,14 +67,16 @@ internal fun AccountMembership(account: AccountUi) {
 internal fun AccountLibraryNotice(account: AccountUi, model: NativeViewModel) {
     if (account.authenticated) return
     val route by model.route.collectAsStateWithLifecycle()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("library-account-notice")) {
-        Text(when (account.state) {
-            "guest" -> stringResource(R.string.native_library_login)
-            "session-expired", "reauthentication-required" -> stringResource(R.string.native_library_reauth)
-            else -> accountLabel(account.state, account.upstreamCode)
-        })
-        if (account.state == "restoring-session" || account.loginPending) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-        NativeTextButton(onClick = { model.navigate(NativeRoute("account", providerId = route.providerId, profileId = route.profileId)) }) { Text(stringResource(R.string.native_account_settings)) }
+    NativeTonalSurface(Modifier.testTag("library-account-notice")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(when (account.state) {
+                "guest" -> stringResource(R.string.native_library_login)
+                "session-expired", "reauthentication-required" -> stringResource(R.string.native_library_reauth)
+                else -> accountLabel(account.state, account.upstreamCode)
+            }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (account.state == "restoring-session" || account.loginPending) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            NativeTextButton(onClick = { model.navigate(NativeRoute("account", providerId = route.providerId, profileId = route.profileId)) }) { Text(stringResource(R.string.native_account_settings)) }
+        }
     }
 }
 
