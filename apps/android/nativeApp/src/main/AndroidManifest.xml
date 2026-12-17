@@ -7,6 +7,10 @@
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:label="${appLabel}" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true" android:theme="@style/Theme.Yaqmc">
+        <meta-data android:name="lyricon_module" android:value="true" />
+        <meta-data android:name="lyricon_module_author" android:value="YAQMC" />
+        <meta-data android:name="lyricon_module_description" android:value="YAQMC Lyricon Provider" />
+        <meta-data android:name="lyricon_module_tags" android:resource="@array/lyricon_module_tags" />
         <profileable android:shell="true" />
         <activity android:name=".OAuthActivity" android:exported="false"
             android:excludeFromRecents="true" android:launchMode="singleTop"

@@ -13,6 +13,7 @@ internal data class NativePreferences(
     val appearance: NativeAppearancePreferences = NativeAppearancePreferences(),
     val lyricPresets: NativeLyricPresetPreferences = NativeLyricPresetPreferences(),
     val allowConcurrentPlayback: Boolean = false,
+    val lyriconEnabled: Boolean = false,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (theme) {
         "light" -> false
@@ -44,12 +45,18 @@ internal class NativePreferenceStore(private val storage: SharedPreferences) {
         appearance = NativeAppearancePreferences.decode(read("appearance")),
         lyricPresets = NativeLyricPresetPreferences.decode(read("lyric-presets")),
         allowConcurrentPlayback = readAllowConcurrentPlayback(storage),
+        lyriconEnabled = readLyriconEnabled(storage),
     ))
     val state = _state.asStateFlow()
 
     fun setAllowConcurrentPlayback(value: Boolean) {
         storage.edit { putBoolean(ALLOW_CONCURRENT_PLAYBACK, value) }
         _state.value = _state.value.copy(allowConcurrentPlayback = value)
+    }
+
+    fun setLyriconEnabled(value: Boolean) {
+        storage.edit { putBoolean(LYRICON_ENABLED, value) }
+        _state.value = _state.value.copy(lyriconEnabled = value)
     }
 
     fun setTheme(value: String) {
@@ -86,8 +93,12 @@ internal class NativePreferenceStore(private val storage: SharedPreferences) {
 
     companion object {
         const val ALLOW_CONCURRENT_PLAYBACK = "allow-concurrent-playback"
+        const val LYRICON_ENABLED = "lyricon-enabled"
         fun readAllowConcurrentPlayback(storage: SharedPreferences): Boolean =
             try { storage.getBoolean(ALLOW_CONCURRENT_PLAYBACK, false) } catch (_: ClassCastException) { false }
+
+        fun readLyriconEnabled(storage: SharedPreferences): Boolean =
+            try { storage.getBoolean(LYRICON_ENABLED, false) } catch (_: ClassCastException) { false }
 
         private fun normalizeTheme(value: String?) = value?.takeIf { it in setOf("system", "light", "dark") } ?: "system"
         private fun normalizeLanguage(value: String?) = value?.takeIf { it in setOf("system", "zh-CN", "en-US") } ?: "system"

@@ -514,4 +514,6 @@
     <string name="native_next_page">下一页</string>
     <string name="native_expand">展开</string>
     <string name="native_collapse">收起</string>
+    <string name="native_lyricon_output">状态栏歌词（词幕）</string>
+    <string name="native_lyricon_output_summary">通过词幕（Lyricon）在状态栏显示歌词</string>
 </resources>

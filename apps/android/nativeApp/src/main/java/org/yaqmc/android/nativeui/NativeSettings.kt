@@ -79,6 +79,9 @@ internal fun Settings(model: NativeViewModel) {
                         tag = "settings-play-report", enabled = !playReport.busy && !playReport.loading)
                 }
                 NativeSettingsDivider()
+                NativeSwitchRow(stringResource(R.string.native_lyricon_output), stringResource(R.string.native_lyricon_output_summary),
+                    preferences.lyriconEnabled, model::setLyriconEnabled, tag = "settings-lyricon-output")
+                NativeSettingsDivider()
                 NativeSettingRow(stringResource(R.string.native_lyric_settings), tag = "settings-lyrics") { model.navigate(NativeRoute("lyric-settings")) }
             }
         }

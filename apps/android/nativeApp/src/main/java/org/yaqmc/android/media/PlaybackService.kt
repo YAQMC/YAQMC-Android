@@ -35,8 +35,13 @@ class PlaybackService : MediaSessionService() {
     private var shuttingDown = false
     private lateinit var preferences: SharedPreferences
     private var stopModeMonitoring: (() -> Unit)? = null
+    private var lyricon: LyriconOutput? = null
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == NativePreferenceStore.ALLOW_CONCURRENT_PLAYBACK) handler.post { updateConcurrentPlayback() }
+        when (key) {
+            NativePreferenceStore.ALLOW_CONCURRENT_PLAYBACK -> handler.post { updateConcurrentPlayback() }
+            NativePreferenceStore.LYRICON_ENABLED -> handler.post { updateLyricon() }
+            "lyrics" -> handler.post { lyricon?.onLyricPreferencesChanged() }
+        }
     }
     private val callPoll = object : Runnable {
         override fun run() {
@@ -93,6 +98,8 @@ class PlaybackService : MediaSessionService() {
         preferences = getSharedPreferences("native-ui", Context.MODE_PRIVATE)
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
         updateConcurrentPlayback()
+        lyricon = LyriconOutput(this, preferences)
+        updateLyricon()
         val sessionBuilder = MediaSession.Builder(this, player!!).setId("yaqmc")
         packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
             sessionBuilder.setSessionActivity(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -117,6 +124,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         shuttingDown = true
+        lyricon?.release()
+        lyricon = null
         preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         stopCallMonitoring()
         if (active === this) active = null
@@ -229,6 +238,11 @@ class PlaybackService : MediaSessionService() {
         abandonAudioFocus()
         updateWakeLock(false)
         stopSelf()
+    }
+
+    private fun updateLyricon() {
+        if (shuttingDown) return
+        lyricon?.setEnabled(NativePreferenceStore.readLyriconEnabled(preferences))
     }
 
     private fun updateConcurrentPlayback() {

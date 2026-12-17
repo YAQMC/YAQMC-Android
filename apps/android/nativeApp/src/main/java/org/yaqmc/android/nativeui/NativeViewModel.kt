@@ -849,6 +849,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     fun setTheme(value: String) = preferenceStore.setTheme(value)
     fun setLanguage(value: String) = preferenceStore.setLanguage(value)
     fun setAllowConcurrentPlayback(value: Boolean) = preferenceStore.setAllowConcurrentPlayback(value)
+    fun setLyriconEnabled(value: Boolean) = preferenceStore.setLyriconEnabled(value)
     fun setLyrics(value: NativeLyricPreferences) = preferenceStore.setLyrics(value)
     fun setAppearance(value: NativeAppearancePreferences) = preferenceStore.setAppearance(value)
     fun setLyricPresets(value: NativeLyricPresetPreferences) = preferenceStore.setLyricPresets(value)
