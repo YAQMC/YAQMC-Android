@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -169,17 +168,18 @@ internal fun NativeBackdrop(settings: NativeAppearancePreferences, artwork: Stri
     val image = when (settings.background) { "image" -> assets.resolve(settings.image); "artwork" -> artwork; else -> null }
     val base = if (settings.background in setOf("color", "image")) nativeColor(settings.backgroundColor) else MaterialTheme.colorScheme.background
     val blurArtwork = settings.background == "artwork"
-    // Pre-31 Modifier.blur silently renders sharp pixels. Coil caches one small blurred
-    // bitmap per artwork instead of redoing CPU work during lyric-frame recompositions.
+    // A graphics-layer blur re-runs over the full-screen artwork on every lyric frame. Coil
+    // caches one small blurred bitmap per artwork instead, which costs a single texture sample
+    // while drawing and looks the same behind the surface veil.
     val imageModel = remember(context, image, blurArtwork) {
-        if (image != null && blurArtwork && Build.VERSION.SDK_INT < 31) {
+        if (image != null && blurArtwork) {
             ImageRequest.Builder(context).data(image)
                 .transformations(NativeLegacyBackdropBlur()).build()
         } else image
     }
     Box(modifier.background(base)) {
         if (image != null) AsyncImage(imageModel, null,
-            Modifier.fillMaxSize().then(if (blurArtwork && Build.VERSION.SDK_INT >= 31) Modifier.blur(30.dp) else Modifier),
+            Modifier.fillMaxSize(),
             alpha = settings.influence / 100f,
             contentScale = if (settings.fit == "contain" && settings.background == "image") ContentScale.Fit else ContentScale.Crop)
         if (image != null) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.74f)))
