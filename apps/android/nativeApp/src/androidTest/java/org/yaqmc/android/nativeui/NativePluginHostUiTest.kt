@@ -32,12 +32,10 @@ class NativePluginHostUiTest {
         }
         compose.setContent { NativeApp(model, {}, { _, _ -> }, {}) }
         compose.waitUntil(5000) { compose.onAllNodesWithText("First comment").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("加载更多").performScrollTo().performClick()
+        // Top-level pages load continuously while scrolling; the short fixture list reaches the end immediately.
         compose.waitUntil(5000) { compose.onAllNodesWithText("Second comment").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("2 条回复")[0].performScrollTo().performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Reply body").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("全部评论").performScrollTo().performClick()
-        compose.waitForIdle()
         compose.onNodeWithText("最新").performScrollTo().performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("Latest comment").fetchSemanticsNodes().isNotEmpty() }
         val reads = core.calls.filter { it.first == "provider_comments" }.map { it.second }
