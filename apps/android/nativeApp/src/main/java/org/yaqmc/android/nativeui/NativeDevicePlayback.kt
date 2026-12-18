@@ -276,6 +276,13 @@ internal fun DevicePlaybackControl(track: Track, model: NativeViewModel) {
                             if (!current?.artists.isNullOrBlank()) {
                                 Text(current.artists, style = MaterialTheme.typography.bodyMedium)
                             }
+                            value.optJSONObject("sourceDevice")?.text("name")?.takeIf { it.isNotBlank() }?.let { source ->
+                                Text(
+                                    stringResource(R.string.native_device_playback_source, source),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Text(
                                 stringResource(R.string.native_device_playback_updated, formatDevicePlaybackTime(value.optLong("updatedAtMs"))),
                                 style = MaterialTheme.typography.bodySmall,

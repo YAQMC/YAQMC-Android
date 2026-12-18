@@ -537,6 +537,7 @@
     <string name="native_device_playback_not_sent">Playback or account changed; no state was reported.</string>
     <string name="native_device_playback_unconfirmed">The report could not be confirmed and was not retried. Local playback may continue.</string>
     <string name="native_device_playback_remote_unconfirmed">Check whether the other device paused; pause it manually if it is still playing.</string>
+    <string name="native_device_playback_source">Source device: %1$s</string>
     <string name="native_device_playback_updated">Remote snapshot updated %1$s</string>
     <string name="native_device_playback_queue">Queue: %1$d tracks</string>
     <string name="native_device_playback_truncated">part of the queue was not loaded</string>
