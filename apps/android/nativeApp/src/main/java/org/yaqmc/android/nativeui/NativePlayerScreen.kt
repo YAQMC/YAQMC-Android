@@ -95,6 +95,7 @@ internal fun NowPlaying(
                 Icon(NativeIcons.ChevronDown, stringResource(R.string.native_player_collapse), Modifier.size(30.dp))
             }
             PlayerTabs(pager, presetLayout, selectPage, Modifier.weight(1f))
+            if (track != null) DevicePlaybackControl(track, model)
             if (track != null) TrackMenu(track, model, share, playbackOptions = true, presetLayout = { selectPresetLayout(true) })
             else Spacer(Modifier.size(48.dp))
         }
