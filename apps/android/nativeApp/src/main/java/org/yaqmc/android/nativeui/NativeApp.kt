@@ -420,17 +420,32 @@ internal fun Artwork(source: Any?, modifier: Modifier = Modifier, homeArtworkVie
     }
 }
 
+@Composable
+internal fun OriginalVersionBadge(modifier: Modifier = Modifier) {
+    Surface(modifier, shape = MaterialTheme.shapes.extraSmall,
+        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), contentColor = MaterialTheme.colorScheme.tertiary) {
+        Text(stringResource(R.string.native_track_original), Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+            style = MaterialTheme.typography.labelSmall)
+    }
+}
+
 @UnstableApi
 @Composable
 internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Unit, homeArtworkViewport: HomeArtworkViewport? = null, enabled: Boolean = true, play: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(enabled = enabled, onClick = play).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(track.artworkImage, Modifier.size(48.dp), homeArtworkViewport)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, Modifier.weight(1f, fill = false),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (track.isOriginal) OriginalVersionBadge()
+            }
             NativePluginSongBadges(model, track)
             Text(listOf(track.artists, track.album).filter(String::isNotBlank).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (track.subtitle.isNotBlank()) Text(track.subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(formatTime(track.duration), style = MaterialTheme.typography.labelSmall)
         if (enabled) TrackMenu(track, model, share)

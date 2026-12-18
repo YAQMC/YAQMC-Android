@@ -15,6 +15,8 @@ internal data class Track(val json: JSONObject) {
     val providerId: String = json.optJSONObject("provider")?.text("providerId", "qqmusic") ?: "qqmusic"
     val profileId: String = json.optJSONObject("provider")?.text("profileId", "default") ?: "default"
     val title: String = json.text("title")
+    val subtitle: String = json.text("subtitle")
+    val isOriginal: Boolean = json.optBoolean("isOriginal")
     val artists: String = json.optJSONArray("artists").objects().joinToString(" / ") { it.text("name") }
     val album: String = json.optJSONObject("album")?.text("title").orEmpty()
     val artworkImage = NativeArtwork.parse(json.optJSONObject("artwork"), thumbnail = true)

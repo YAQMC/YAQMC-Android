@@ -28,6 +28,15 @@ class NativeModelsTest {
         assertEquals("1", page.tracks.single().json.getJSONObject("provider").getString("trackId"))
     }
 
+    @Test fun searchTrackExposesSubtitleAndOriginalTag() {
+        val track = Track(JSONObject("""{"id":"qqmusic:track:1","title":"起风了 (旧版)","subtitle":"原曲：《ヤキモチ》—高桥优","isOriginal":true}"""))
+        assertEquals("原曲：《ヤキモチ》—高桥优", track.subtitle)
+        assertTrue(track.isOriginal)
+        val plain = Track(JSONObject("""{"id":"qqmusic:track:2","title":"普通歌曲"}"""))
+        assertEquals("", plain.subtitle)
+        assertFalse(plain.isOriginal)
+    }
+
     @Test fun lyricClockDelaysByDocumentOffsetAndRespectsExplicitGaps() {
         val document = JSONObject("""{"songId":"1","metadata":{"offsetMs":100},"lines":[{"startMs":1000,"endMs":2000,"text":"第一句"},{"startMs":4000,"endMs":4500,"text":"第二句"}]}""")
         val lyrics = NativeModels.lyrics(document)

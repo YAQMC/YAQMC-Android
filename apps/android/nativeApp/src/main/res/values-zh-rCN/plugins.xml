@@ -81,4 +81,5 @@
     <string name="native_comments_likes">%1$d 人赞过</string>
     <string name="native_comments_replies">%1$d 条回复</string>
     <string name="native_comments_empty">暂无评论</string>
+    <string name="native_track_original">原唱</string>
 </resources>
