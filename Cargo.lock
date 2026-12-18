@@ -5150,7 +5150,7 @@ dependencies = [
 [[package]]
 name = "yaqmc-core"
 version = "0.1.3-beta.6"
-source = "git+https://github.com/YAQMC/YAQMC.git?rev=64345aa5e4b342d08b7683bb24cbda67d4a3ff27#64345aa5e4b342d08b7683bb24cbda67d4a3ff27"
+source = "git+https://github.com/YAQMC/YAQMC.git?rev=8e821e75c2b41cbb743050548399cfbec1f8cd4d#8e821e75c2b41cbb743050548399cfbec1f8cd4d"
 dependencies = [
  "async-trait",
  "axum",
@@ -5188,7 +5188,7 @@ dependencies = [
 [[package]]
 name = "yaqmc-protocol"
 version = "0.1.3-beta.6"
-source = "git+https://github.com/YAQMC/YAQMC.git?rev=64345aa5e4b342d08b7683bb24cbda67d4a3ff27#64345aa5e4b342d08b7683bb24cbda67d4a3ff27"
+source = "git+https://github.com/YAQMC/YAQMC.git?rev=8e821e75c2b41cbb743050548399cfbec1f8cd4d#8e821e75c2b41cbb743050548399cfbec1f8cd4d"
 dependencies = [
  "serde",
  "serde_json",
@@ -5198,7 +5198,7 @@ dependencies = [
 [[package]]
 name = "yaqmc-provider-api"
 version = "0.1.3-beta.6"
-source = "git+https://github.com/YAQMC/YAQMC.git?rev=64345aa5e4b342d08b7683bb24cbda67d4a3ff27#64345aa5e4b342d08b7683bb24cbda67d4a3ff27"
+source = "git+https://github.com/YAQMC/YAQMC.git?rev=8e821e75c2b41cbb743050548399cfbec1f8cd4d#8e821e75c2b41cbb743050548399cfbec1f8cd4d"
 dependencies = [
  "async-trait",
  "reqwest 0.13.4",
@@ -5212,7 +5212,7 @@ dependencies = [
 [[package]]
 name = "yaqmc-provider-qqmusic"
 version = "0.1.3-beta.6"
-source = "git+https://github.com/YAQMC/YAQMC.git?rev=64345aa5e4b342d08b7683bb24cbda67d4a3ff27#64345aa5e4b342d08b7683bb24cbda67d4a3ff27"
+source = "git+https://github.com/YAQMC/YAQMC.git?rev=8e821e75c2b41cbb743050548399cfbec1f8cd4d#8e821e75c2b41cbb743050548399cfbec1f8cd4d"
 dependencies = [
  "async-trait",
  "base64",

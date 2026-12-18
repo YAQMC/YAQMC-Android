@@ -85,6 +85,7 @@ internal fun DevicePlaybackControl(track: Track, model: NativeViewModel) {
     var result by remember { mutableStateOf<JSONObject?>(null) }
     var expired by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var errorCode by remember { mutableStateOf<String?>(null) }
     var sharing by remember { mutableStateOf<JSONObject?>(null) }
     var sharingPending by remember { mutableStateOf(false) }
     var sharingError by remember { mutableStateOf(false) }
@@ -96,13 +97,15 @@ internal fun DevicePlaybackControl(track: Track, model: NativeViewModel) {
         result = null
         preview = null
         expired = false
+        errorCode = null
         try {
             val value = model.core.invoke("provider_device_playback_preview", JSONObject(scope.toString()))
             preview = value as? JSONObject
             phase = DevicePlaybackPhase.Ready
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            errorCode = (failure as? CoreFailure)?.code ?: "unknown"
             phase = DevicePlaybackPhase.Error
         } finally {
             busy = false
@@ -123,7 +126,8 @@ internal fun DevicePlaybackControl(track: Track, model: NativeViewModel) {
             phase = DevicePlaybackPhase.Done
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            errorCode = (failure as? CoreFailure)?.code ?: "unknown"
             phase = DevicePlaybackPhase.Error
         } finally {
             busy = false
@@ -252,7 +256,8 @@ internal fun DevicePlaybackControl(track: Track, model: NativeViewModel) {
                         Text(stringResource(R.string.native_device_playback_taking), style = MaterialTheme.typography.bodySmall)
                     }
                     DevicePlaybackPhase.Error -> Text(
-                        stringResource(R.string.native_device_playback_error),
+                        stringResource(R.string.native_device_playback_error) +
+                            (errorCode?.let { " ($it)" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
