@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -51,6 +53,9 @@ class NativePlaybackTest {
     private val shares = CopyOnWriteArrayList<Pair<Track, SongShareKind>>()
     @After fun clear() { compose.runOnIdle { if (::model.isInitialized) model.viewModelScope.cancel() } }
 
+    private fun activeLyricText(): String = compose.onNodeWithTag("lyrics-surface").fetchSemanticsNode()
+        .config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+
     @Test fun independentPlayerSwitchesViewsAndReturnsWithoutChangingPlayback() {
         core.lyricDocument = JSONObject("""{"songId":"same-song","syncMode":"line","lines":[
             {"startMs":0,"endMs":1000,"text":"Previous lyric"},
@@ -64,7 +69,8 @@ class NativePlaybackTest {
         compose.onNodeWithTag("player-toggle").assertIsDisplayed()
         compose.onNodeWithTag("player-cover").performClick()
         compose.onNodeWithTag("player-tab-lyrics").assertIsSelected()
-        compose.onNodeWithTag("lyric-line-1").assertIsSelected().assertIsDisplayed()
+        compose.waitUntil(5000) { activeLyricText() == "Current lyric" }
+        compose.onNodeWithTag("lyrics-surface").assertIsDisplayed()
         compose.onNodeWithTag("player-cover").assertDoesNotExist()
         compose.onNodeWithContentDescription("Play queue").performClick()
         compose.runOnIdle { assertEquals("queue", model.route.value.kind); assertTrue(model.back()) }
@@ -127,10 +133,10 @@ class NativePlaybackTest {
         compose.onNodeWithTag("player-tab-cover").assertIsSelected()
         compose.onNodeWithTag("player-pages").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("player-tab-lyrics").assertIsSelected()
-        compose.onNodeWithTag("lyric-line-1").assertIsDisplayed()
+        compose.onNodeWithTag("lyrics-surface").assertIsDisplayed()
+        compose.waitUntil(5000) { activeLyricText() == "Lyric 1" }
         compose.onNodeWithTag("lyrics-viewport").performTouchInput { swipeUp() }
         compose.onNodeWithTag("player-tab-lyrics").assertIsSelected()
-        compose.onNodeWithTag("lyric-line-0").assertIsNotDisplayed()
         compose.onNodeWithTag("lyrics-viewport").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("player-tab-lyrics").assertIsSelected()
         compose.onNodeWithContentDescription("Play queue").performClick()
@@ -212,12 +218,8 @@ class NativePlaybackTest {
             compose.onNodeWithTag("player-toggle").assertIsDisplayed()
             capture("player-cover-$theme")
             compose.onNodeWithTag("player-tab-lyrics").performClick()
-            compose.onNodeWithTag("lyric-line-1").assertIsDisplayed().assertIsSelected()
-            compose.waitUntil(5000) {
-                val line = compose.onNodeWithTag("lyric-line-1").getUnclippedBoundsInRoot()
-                val viewport = compose.onNodeWithTag("lyrics-viewport").getUnclippedBoundsInRoot()
-                line.top >= viewport.top && line.bottom <= viewport.bottom
-            }
+            compose.onNodeWithTag("lyrics-viewport").assertIsDisplayed()
+            compose.waitUntil(5000) { activeLyricText() == "有你别无所求了" }
             compose.onNodeWithTag("player-toggle").assertIsDisplayed()
             capture("player-lyrics-$theme")
             compose.onNodeWithTag("player-tab-cover").performClick()

@@ -651,7 +651,8 @@ internal fun PresetNowPlaying(model: NativeViewModel, share: (Track) -> Unit) {
     }
     val lyricSeek: (Long) -> Unit = { model.command("player_seek", JSONObject().put("positionMs", it)) }
     NativeLyricLayout(preset, wide, Modifier.testTag("player-layout-${preset.layout}"), controls) { modifier ->
-        LyricList(lyrics, lyricClock, preferences.lyrics, lyricSeek, modifier)
+        LyricList(lyrics, lyricClock, preferences.lyrics, lyricSeek, modifier,
+            playing = player.playing && player.phase == "playing")
     }
 }
 

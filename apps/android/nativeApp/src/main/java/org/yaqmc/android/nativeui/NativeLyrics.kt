@@ -1,6 +1,5 @@
 package org.yaqmc.android.nativeui
 
-import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import android.os.Build
@@ -51,22 +50,116 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import org.yaqmc.android.R
 import kotlin.math.abs
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
-/** Only interpolates a recent authoritative Core sample, never drives playback or seeks. */
-internal fun lyricFramePosition(position: Long, duration: Long, running: Boolean, elapsedMs: Long): Long =
-    (position + if (running) elapsedMs.coerceIn(0, 1000) else 0).coerceIn(0, duration.coerceAtLeast(position).coerceAtLeast(0))
+private const val LYRIC_CLOCK_DEADBAND_MS = 6L
+private const val LYRIC_CLOCK_SLEW_HORIZON_MS = 500.0
+private const val LYRIC_CLOCK_MAX_SLEW = 0.12
+private const val LYRIC_CLOCK_HARD_CORRECTION_MS = 250L
+
+/**
+ * Continuous playback clock for the lyric animation, modelled on the reference native/Web AMLL
+ * players (LyricKt's LyricPlaybackClock and AMLL-DroidMate's rAF clock).
+ *
+ * Core reports its position only every few hundred milliseconds. Replacing the clock's value on
+ * every report copies that sampling jitter into the animation: word motion runs smoothly for a
+ * few frames and then stalls or jumps when the next report lands. This clock instead projects a
+ * continuous 1x ramp and lets ordinary reports adjust only its *rate* (at most ±12%, rebased at
+ * the sample instant so the value itself never jumps). Samples inside the 6 ms deadband are
+ * ignored, and only a disagreement beyond 250 ms, a seek, replaces the anchor.
+ */
+internal class LyricClock {
+    private var anchored = false
+    private var baseMs = 0.0
+    private var baseAtNanos = 0L
+    private var rate = 1.0
+
+    fun reset(positionMs: Long, nowNanos: Long) {
+        baseMs = positionMs.toDouble()
+        baseAtNanos = nowNanos
+        rate = 1.0
+        anchored = true
+    }
+
+    fun valueAt(nowNanos: Long): Long {
+        if (!anchored) return 0L
+        return (baseMs + (nowNanos - baseAtNanos) / 1_000_000.0 * rate).roundToLong().coerceAtLeast(0L)
+    }
+
+    /**
+     * Feeds a Core sample captured [sampleAgeMs] before [nowNanos] that reports [samplePositionMs].
+     * The projected value is kept untouched; only the rate changes, so the motion has no step.
+     */
+    fun sync(samplePositionMs: Long, sampleAgeMs: Long, nowNanos: Long) {
+        val sampleNowMs = samplePositionMs + sampleAgeMs
+        if (!anchored) {
+            reset(sampleNowMs, nowNanos)
+            return
+        }
+        val projected = baseMs + (nowNanos - baseAtNanos) / 1_000_000.0 * rate
+        val error = sampleNowMs - projected
+        if (abs(error) >= LYRIC_CLOCK_HARD_CORRECTION_MS) {
+            reset(sampleNowMs, nowNanos)
+            return
+        }
+        val adjusted = if (abs(error) <= LYRIC_CLOCK_DEADBAND_MS) {
+            1.0
+        } else {
+            (1.0 + error / LYRIC_CLOCK_SLEW_HORIZON_MS)
+                .coerceIn(1.0 - LYRIC_CLOCK_MAX_SLEW, 1.0 + LYRIC_CLOCK_MAX_SLEW)
+        }
+        if (adjusted != rate) {
+            baseMs = projected
+            baseAtNanos = nowNanos
+            rate = adjusted
+        }
+    }
+}
 
 @Composable
 internal fun rememberLyricClock(player: PlayerState): State<Long> {
     val result = remember { mutableLongStateOf(player.position) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(player.currentEntry?.id, player.current?.key, player.position, player.sampledAt, player.playing, player.phase, lifecycle) {
-        val observedAt = SystemClock.elapsedRealtime()
+    val latest = rememberUpdatedState(player)
+    // Only restart on track/transport changes. Core samples arrive every few hundred milliseconds;
+    // restarting this effect for each of them moved the clock write out of the frame callback,
+    // which made the renderer occasionally see a skipped and then a doubled step.
+    LaunchedEffect(player.currentEntry?.id, player.current?.key, player.playing, player.phase, lifecycle) {
+        val running = player.playing && player.phase == "playing"
         result.longValue = player.position
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (player.playing && player.phase == "playing") while (isActive) {
-                withFrameNanos { result.longValue = lyricFramePosition(player.position, player.duration, true, SystemClock.elapsedRealtime() - observedAt) }
+            if (!running) {
+                // Paused: follow seeks directly, without a frame loop.
+                snapshotFlow { latest.value.position }.collect { result.longValue = it }
+                return@repeatOnLifecycle
+            }
+            val startedNanos = System.nanoTime()
+            val startedWall = System.currentTimeMillis()
+            val clock = LyricClock().apply { reset(player.position, startedNanos) }
+            var lastSampledAt = Long.MIN_VALUE
+            var lastSamplePosition = Long.MIN_VALUE
+            while (isActive) {
+                withFrameNanos { frameNanos ->
+                    val current = latest.value
+                    // Core samples are wall-clock stamped when read; feed each one exactly once and
+                    // let the clock decide whether it is noise, drift or a seek. Between samples
+                    // the vsync timestamp alone advances the position at a constant rate.
+                    if (current.sampledAt != lastSampledAt || current.position != lastSamplePosition) {
+                        lastSampledAt = current.sampledAt
+                        lastSamplePosition = current.position
+                        val frameWall = startedWall + (frameNanos - startedNanos) / 1_000_000L
+                        val sampleAgeMs = if (current.sampledAt > 0L) {
+                            (frameWall - current.sampledAt).coerceIn(0L, 2_000L)
+                        } else {
+                            0L
+                        }
+                        clock.sync(current.position, sampleAgeMs, frameNanos)
+                    }
+                    val value = clock.valueAt(frameNanos)
+                    val duration = current.duration
+                    result.longValue = if (duration > 0L) value.coerceAtMost(duration) else value
+                }
             }
         }
     }
@@ -77,7 +170,20 @@ internal fun rememberLyricClock(player: PlayerState): State<Long> {
 internal fun LyricList(
     lyrics: Lyrics, clock: State<Long>, settings: NativeLyricPreferences,
     seek: (Long) -> Unit, modifier: Modifier = Modifier, baseSize: Float? = null, fadeEdges: Boolean = false,
+    playing: Boolean = true,
 ) = key(lyrics.songId) {
+    if (lyrics.synchronized && lyrics.lines.any { it.start != null }) {
+        AmllLyricList(lyrics, clock, playing, settings, seek, modifier, baseSize, fadeEdges)
+    } else {
+        LegacyLyricList(lyrics, clock, settings, seek, modifier, baseSize, fadeEdges)
+    }
+}
+
+@Composable
+private fun LegacyLyricList(
+    lyrics: Lyrics, clock: State<Long>, settings: NativeLyricPreferences,
+    seek: (Long) -> Unit, modifier: Modifier = Modifier, baseSize: Float? = null, fadeEdges: Boolean = false,
+) {
     val list = rememberLazyListState()
     val dragged by list.interactionSource.collectIsDraggedAsState()
     var following by remember { mutableStateOf(true) }

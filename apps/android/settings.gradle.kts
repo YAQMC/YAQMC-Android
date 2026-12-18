@@ -9,6 +9,8 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
+        // dev.yaqmc:amll-android is published to Maven Local by the sibling amll-android checkout.
+        mavenLocal()
         google()
         mavenCentral()
     }

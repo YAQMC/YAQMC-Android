@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
+import android.app.Activity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,32 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.yaqmc.android.R
 
+/**
+ * Some panels render apps at a fraction of the selected display mode (on ColorOS the 90 Hz mode
+ * renders 45 fps, while the 120 Hz mode renders 60 fps). The adaptive refresh policy then holds
+ * the lyric scroll animation at 45 fps no matter how smooth its curve is, so ask for the 120 Hz
+ * tier while the player is on screen and restore the previous mode when it leaves.
+ */
+@Composable
+private fun PlayerHighRefresh() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? Activity)?.window
+        val previous = window?.attributes?.preferredDisplayModeId ?: 0
+        val modes = window?.windowManager?.defaultDisplay?.supportedModes.orEmpty()
+        val mode = modes.filter { it.refreshRate in 115f..130f }.maxByOrNull { it.refreshRate }
+            ?: modes.maxByOrNull { it.refreshRate }
+        if (window != null && mode != null && mode.modeId != previous) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = mode.modeId }
+        }
+        onDispose {
+            if (window != null && window.attributes.preferredDisplayModeId != previous) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = previous }
+            }
+        }
+    }
+}
+
 /** The listening surface has its own chrome; playback and lyric state remain owned by the model. */
 @UnstableApi
 @Composable
@@ -54,6 +82,7 @@ internal fun NowPlaying(
     val lyrics by model.lyrics.collectAsStateWithLifecycle()
     val preferences by model.preferences.collectAsStateWithLifecycle()
     val clock = rememberLyricClock(player)
+    PlayerHighRefresh()
     val track = player.current
     val scope = rememberCoroutineScope()
     val selectPage: (Int) -> Unit = { index ->
@@ -91,7 +120,8 @@ internal fun NowPlaying(
                         Box(modifier.clipToBounds()) {
                             LyricList(lyrics, clock, preferences.lyrics,
                                 { model.command("player_seek", JSONObject().put("positionMs", it)) },
-                                Modifier.fillMaxSize(), baseSize = 30f, fadeEdges = true)
+                                Modifier.fillMaxSize(), baseSize = 30f, fadeEdges = true,
+                                playing = player.playing && player.phase == "playing")
                         }
                     }
                     if (landscape) {

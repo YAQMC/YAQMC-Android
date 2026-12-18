@@ -62,12 +62,90 @@ class NativeLyricsTest {
         assertFalse(showLyricSecondary("show", "", "你好", false))
     }
 
-    @Test fun frameClockStopsOnPauseAndCannotInventProgressBeyondOneSecondOrTheEnd() {
-        assertEquals(2000L, lyricFramePosition(2000, 10000, false, 800))
-        assertEquals(2500L, lyricFramePosition(2000, 10000, true, 500))
-        assertEquals(3000L, lyricFramePosition(2000, 10000, true, 9000))
-        assertEquals(10000L, lyricFramePosition(9800, 10000, true, 500))
-        assertEquals(2000L, lyricFramePosition(2000, 10000, true, -500))
+    @Test fun lyricClockProjectsContinuouslyAndIgnoresSampleNoise() {
+        val clock = LyricClock()
+        clock.reset(1_000, 0)
+        assertEquals(1_000L, clock.valueAt(0))
+        assertEquals(1_016L, clock.valueAt(16_000_000))
+        // A sample 4 ms off stays inside the deadband: the clock keeps running at exactly 1x.
+        clock.sync(samplePositionMs = 1_018, sampleAgeMs = 2, nowNanos = 16_000_000)
+        assertEquals(1_032L, clock.valueAt(32_000_000))
+        assertEquals(1_048L, clock.valueAt(48_000_000))
+    }
+
+    @Test fun lyricClockSlewsItsRateWithoutJumpingTheValue() {
+        val clock = LyricClock()
+        clock.reset(1_000, 0)
+        // At 2 ms the clock projects 1002; the sample says 1100: 98 ms ahead -> rate 1 + 98/500,
+        // clamped to +12%. The value at the sample instant must not jump.
+        assertEquals(1_002L, clock.valueAt(2_000_000))
+        clock.sync(samplePositionMs = 1_100, sampleAgeMs = 0, nowNanos = 2_000_000)
+        assertEquals(1_002L, clock.valueAt(2_000_000))
+        assertEquals(1_114L, clock.valueAt(102_000_000))
+        // A lagging sample slows the clock down instead of rewinding it.
+        clock.reset(1_000, 0)
+        clock.sync(samplePositionMs = 900, sampleAgeMs = 0, nowNanos = 10_000_000)
+        assertEquals(1_010L, clock.valueAt(10_000_000))
+        // 1.0 + (-110)/500 = 0.78 -> clamped to 0.88, still moving forward.
+        assertEquals(1_019L, clock.valueAt(20_000_000))
+    }
+
+    @Test fun lyricClockSnapsOnlyOnSeekSizedJumps() {
+        val clock = LyricClock()
+        clock.reset(1_000, 0)
+        clock.sync(samplePositionMs = 5_000, sampleAgeMs = 0, nowNanos = 100_000_000)
+        assertEquals(5_000L, clock.valueAt(100_000_000))
+        assertEquals(5_016L, clock.valueAt(116_000_000))
+        // A backward seek is adopted just as promptly.
+        clock.sync(samplePositionMs = 2_000, sampleAgeMs = 0, nowNanos = 200_000_000)
+        assertEquals(2_000L, clock.valueAt(200_000_000))
+    }
+
+    @Test fun lyricClockUsesSampleAgeToProjectTheAnchorIntoThePresent() {
+        val clock = LyricClock()
+        clock.reset(1_000, 0)
+        // Sample captured 40 ms ago at 1000 means the present is 1040: 40 ms of correction, rate
+        // 1 + 40/500 = 1.08, applied from the projected value (no jump at the sync instant).
+        clock.sync(samplePositionMs = 1_000, sampleAgeMs = 40, nowNanos = 0)
+        assertEquals(1_000L, clock.valueAt(0))
+        assertEquals(1_108L, clock.valueAt(100_000_000))
+    }
+
+    @Test fun amllConversionKeepsDocumentTimelineAndSecondaryVisibility() {
+        val lyrics = Lyrics("song", 300, listOf(
+            LyricLine(1000, 2200, "你好，🎵你好", "Hello", "ni hao",
+                listOf(LyricWord(1000, 2000, "你好"), LyricWord(2000, 2100, "🎵"), LyricWord(2100, 2200, "你好"))),
+            LyricLine(3000, 4000, "Goodnight", "晚安", "goodnight"),
+        ))
+        val hidden = lyrics.amllLines(NativeLyricPreferences(translation = "hide"))
+        assertEquals("", hidden[0].translatedLyric)
+        assertEquals("ni hao", hidden[0].romanLyric)
+        assertEquals(listOf("你好，", "🎵", "你好"), hidden[0].words.map { it.text })
+        assertEquals("你好，🎵你好", hidden[0].words.joinToString("") { it.text })
+        assertEquals(1000L, hidden[0].startTimeMs)
+        assertEquals(2200L, hidden[0].endTimeMs)
+        val shown = lyrics.amllLines(NativeLyricPreferences())
+        assertEquals("Hello", shown[0].translatedLyric)
+        assertEquals("晚安", shown[1].translatedLyric)
+    }
+
+    @Test fun amllConversionCapsMissingEndsAndFallsBackWhenWordTextDisagrees() {
+        val lyrics = Lyrics(lines = listOf(
+            LyricLine(100, null, "a"),
+            LyricLine(null, null, "credits"),
+            LyricLine(500, null, "b"),
+            LyricLine(600, 1000, "line", words = listOf(LyricWord(600, 700, "other"))),
+        ))
+        val lines = lyrics.amllLines(NativeLyricPreferences())
+        assertEquals(listOf("a", "b", "line"), lines.map { it.text })
+        assertEquals(100L, lines[0].startTimeMs)
+        assertEquals(500L, lines[0].endTimeMs)
+        assertEquals(600L, lines[1].endTimeMs)
+        assertEquals(listOf("line"), lines[2].words.map { it.text })
+        assertEquals(600L, lines[2].words.single().startTimeMs)
+        assertEquals(1000L, lines[2].words.single().endTimeMs)
+        val capped = Lyrics(lines = listOf(LyricLine(500, null, "tail"))).amllLines(NativeLyricPreferences())
+        assertEquals(60_500L, capped.single().endTimeMs)
     }
 
     @Test fun malformedSettingsFallBackAndOutOfRangeValuesCannotBreakLayout() {

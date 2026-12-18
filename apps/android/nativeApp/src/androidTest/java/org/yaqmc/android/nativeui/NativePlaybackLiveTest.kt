@@ -12,7 +12,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -44,6 +45,9 @@ class NativePlaybackLiveTest {
     @get:Rule val rules: org.junit.rules.TestRule = RuleChain.outerRule(compose).around(NativeDevicePreferences())
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
+
+    private fun activeLyricText(): String = compose.onNodeWithTag("lyrics-surface").fetchSemanticsNode()
+        .config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
 
     @Test fun playAllOnLargePlaylistReturnsThePlayingQueue() = runBlocking {
         withPlayback("large-playlist", liveProvider = false) { core, receipt ->
@@ -375,7 +379,7 @@ class NativePlaybackLiveTest {
                 else listOfNotNull(node.text?.toString()) + (0 until node.childCount).flatMap { texts(node.getChild(it)) }
             try {
                 compose.waitUntil(15000) {
-                    runCatching { compose.onNodeWithText(document.lines[target].text.trim()).assertIsDisplayed(); true }.getOrDefault(false)
+                    runCatching { activeLyricText().trim() == document.lines[target].text.trim() }.getOrDefault(false)
                 }
             } catch (error: Throwable) {
                 val root = instrumentation.uiAutomation.rootInActiveWindow
@@ -394,7 +398,7 @@ class NativePlaybackLiveTest {
                 receipt.put("stage", "visible-lyrics-${preset.layout}")
                 compose.onNodeWithTag("player-layout-${preset.layout}").assertIsDisplayed()
                 compose.waitUntil(15000) {
-                    runCatching { compose.onNodeWithText(document.lines[target].text.trim()).assertIsDisplayed(); true }.getOrDefault(false)
+                    runCatching { activeLyricText().trim() == document.lines[target].text.trim() }.getOrDefault(false)
                 }
                 saveScreenshot("pr2-live-lyrics-${preset.layout}.png")
             }

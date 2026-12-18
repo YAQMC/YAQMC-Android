@@ -10,9 +10,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -33,30 +36,35 @@ class NativePersonalizationUiTest {
     private val files = TemporaryFolder()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(NativeDevicePreferences(ComponentActivity::class.java)).around(files).around(compose)
 
-    @Test fun legacyLyricBlurKeepsVisibleInkAndChangesTheRendering() {
-        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT < 31)
+    private fun activeLyricText(): String = compose.onNodeWithTag("lyrics-surface").fetchSemanticsNode()
+        .config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+
+    @Test fun amllLyricsPaintVisibleInkAndBlurChangesInactiveLines() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 31)
         val blurred = mutableStateOf(false)
-        val clock = mutableLongStateOf(1500L)
-        val document = Lyrics("legacy-blur", lines = listOf(
-            LyricLine(0, 1000, "Previous lyric", "Translation", "Romanization"),
-            LyricLine(1000, 2000, "Current lyric")))
+        val clock = mutableLongStateOf(500L)
+        val document = Lyrics("amll-blur", lines = listOf(
+            LyricLine(0, 1000, "First lyric"),
+            LyricLine(1000, 2000, "Second lyric"),
+            LyricLine(2000, 3000, "Third lyric")))
         compose.setContent { MaterialTheme(colorScheme = lightColorScheme()) {
             LyricList(document, clock, NativeLyricPreferences(blur = blurred.value, spring = false), {},
                 Modifier.fillMaxWidth().height(420.dp))
         } }
-        val line = compose.onNodeWithTag("lyric-line-0")
-        val sharp = line.captureToImage().toPixelMap()
+        compose.waitUntil(5000) { activeLyricText() == "First lyric" }
+        val surface = compose.onNodeWithTag("lyrics-surface")
+        val sharp = surface.captureToImage().toPixelMap()
         compose.runOnIdle { blurred.value = true }
-        val soft = line.captureToImage().toPixelMap()
+        compose.waitForIdle()
+        val soft = surface.captureToImage().toPixelMap()
         var visible = 0
         var changed = 0
         for (y in 0 until soft.height) for (x in 0 until soft.width) {
             if (soft[x, y].alpha > 0.05f) visible++
             if (soft[x, y] != sharp[x, y]) changed++
         }
-        assertTrue("Legacy blur must keep visible text ink", visible > 20)
-        assertTrue("Enabling blur must change text pixels", changed > 20)
-        compose.onNodeWithText("Previous lyric").assertExists()
+        assertTrue("Lyrics must paint visible ink", visible > 20)
+        assertTrue("Enabling blur must change inactive lyric pixels", changed > 20)
     }
 
     @Test fun openingLyricsMidTrackShowsCurrentLine() {
@@ -68,8 +76,8 @@ class NativePersonalizationUiTest {
             LyricList(document, clock, NativeLyricPreferences(blur = false, spring = false), {},
                 Modifier.fillMaxWidth().height(420.dp))
         } }
-        compose.onNodeWithText("Initial line 10").assertIsDisplayed()
-        compose.onNodeWithTag("lyric-line-10").assertIsSelected()
+        compose.waitUntil(5000) { activeLyricText() == "Initial line 10" }
+        compose.onNodeWithTag("lyrics-surface").assertIsDisplayed()
     }
 
     @Test fun timingVisibilityAndSeekingUseOneDocumentAndPreserveWordText() {
@@ -78,35 +86,38 @@ class NativePersonalizationUiTest {
             LyricLine(1000, 2200, "你好，🎵你好", "Hello", "ni hao", listOf(LyricWord(1000, 2000, "你好"), LyricWord(2000, 2100, "🎵"), LyricWord(2100, 2200, "你好"))),
             LyricLine(3000, 4000, "Goodnight", "晚安", "goodnight"),
         )))
+        val settings = NativeLyricPreferences(translation = "hide", timingOffsetMs = 500, blur = false)
+        val converted = document.value.amllLines(settings)
+        assertEquals("", converted[0].translatedLyric)
+        assertEquals("ni hao", converted[0].romanLyric)
+        assertEquals("你好，🎵你好", converted[0].text)
+        assertEquals(listOf("你好，", "🎵", "你好"), converted[0].words.map { it.text })
         val seeks = mutableListOf<Long>()
         compose.setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color.Red)) {
-            LyricList(document.value, clock, NativeLyricPreferences(translation = "hide", timingOffsetMs = 500, blur = false), seeks::add,
+            LyricList(document.value, clock, settings, seeks::add,
                 Modifier.fillMaxWidth().height(420.dp).padding(top = 24.dp))
         } }
-        compose.onNodeWithText("你好，🎵你好").assertIsDisplayed()
-        compose.onNodeWithText("Hello").assertDoesNotExist()
-        compose.onNodeWithText("ni hao").assertIsDisplayed()
-        val pixels = compose.onNodeWithTag("lyric-line-0").captureToImage().toPixelMap()
+        compose.waitUntil(5000) { activeLyricText() == "你好，🎵你好" }
+        val pixels = compose.onNodeWithTag("lyrics-surface").captureToImage().toPixelMap()
         var filledPixels = 0
         for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
             val pixel = pixels[x, y]
             if (pixel.red > 0.8f && pixel.green < 0.2f && pixel.blue < 0.2f && pixel.alpha > 0.5f) filledPixels++
         }
-        assertTrue("Word highlighting must paint visible ink over the accessible text layout", filledPixels > 5)
-        compose.onNodeWithTag("lyric-line-0").assertIsSelected().performClick()
-        compose.runOnIdle { assertEquals(listOf(800L), seeks) }
-        compose.runOnIdle { clock.longValue = 2300 }
-        compose.onNodeWithTag("lyric-line-0").assertIsNotSelected()
+        assertTrue("Word highlighting must paint visible ink", filledPixels > 5)
+        compose.onNodeWithTag("lyrics-surface").performTouchInput { click(Offset(centerX, height * 0.35f)) }
+        compose.waitUntil(5000) { seeks == listOf(800L) }
+        compose.runOnIdle { clock.longValue = 2800 }
+        compose.waitUntil(5000) { activeLyricText() == "Goodnight" }
         compose.runOnIdle { document.value = Lyrics("two", -200, listOf(LyricLine(2000, 5000, "Different song"))) }
-        compose.onNodeWithText("你好，🎵你好").assertDoesNotExist()
-        compose.onNodeWithText("Different song").performClick()
-        compose.runOnIdle { assertEquals(1300L, seeks.last()) }
+        compose.waitUntil(5000) { activeLyricText() == "Different song" }
+        compose.onNodeWithTag("lyrics-surface").performTouchInput { click(Offset(centerX, height * 0.35f)) }
+        compose.waitUntil(5000) { seeks.last() == 1300L }
         compose.runOnIdle {
             document.value = Lyrics("long", lines = List(24) { index -> LyricLine(index * 5000L, (index + 1) * 5000L, "Timed line $index") })
             clock.longValue = 50000
         }
-        compose.onNodeWithText("Timed line 10").assertIsDisplayed()
-        compose.onNodeWithTag("lyric-line-10").assertIsSelected()
+        compose.waitUntil(5000) { activeLyricText() == "Timed line 10" }
     }
 
     @Test fun choosingMonetKeyColorAndStylePersistsOnlyAppearance() {
