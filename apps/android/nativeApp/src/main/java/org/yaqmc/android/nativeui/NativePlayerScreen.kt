@@ -89,82 +89,89 @@ internal fun NowPlaying(
         selectPresetLayout(false)
         scope.launch { pager.animateScrollToPage(index) }
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }, modifier = Modifier.testTag("player-collapse")) {
-                Icon(NativeIcons.ChevronDown, stringResource(R.string.native_player_collapse), Modifier.size(30.dp))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val playerLandscape = maxWidth >= 600.dp && maxWidth > maxHeight
+        val chromeMaxWidth = if (playerLandscape) NativePlayerLandscapeContentMaxWidth else NativePlayerPortraitContentMaxWidth
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Row(Modifier.widthIn(max = chromeMaxWidth).fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }, modifier = Modifier.testTag("player-collapse")) {
+                        Icon(NativeIcons.ChevronDown, stringResource(R.string.native_player_collapse), Modifier.size(30.dp))
+                    }
+                    PlayerTabs(pager, presetLayout, selectPage, Modifier.weight(1f))
+                    if (track != null) DevicePlaybackControl(track, model)
+                    if (track != null) TrackMenu(track, model, share, playbackOptions = true, presetLayout = { selectPresetLayout(true) })
+                    else Spacer(Modifier.size(48.dp))
+                }
             }
-            PlayerTabs(pager, presetLayout, selectPage, Modifier.weight(1f))
-            if (track != null) DevicePlaybackControl(track, model)
-            if (track != null) TrackMenu(track, model, share, playbackOptions = true, presetLayout = { selectPresetLayout(true) })
-            else Spacer(Modifier.size(48.dp))
-        }
-        NativePluginActions(model, "lyrics")
-        if (track == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.native_select_song)) }
-        } else if (presetLayout) {
-            PresetNowPlaying(model, share)
-        } else HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("player-pages")) { page ->
-            val artworkModifier = if (pager.settledPage == page) sharedArtwork?.invoke(track) ?: Modifier else Modifier
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val availableHeight = maxHeight
-                val landscape = maxWidth >= 600.dp && maxWidth > maxHeight
-                if (page == 1) {
-                    val header: @Composable (Modifier) -> Unit = { modifier ->
-                        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-                            Artwork(playerCoverImage(track.artwork), artworkModifier.size(48.dp).clickable { selectPage(0) }, movingCover = movingCover)
-                            Box(Modifier.weight(1f).padding(start = 14.dp)) { PlayerMetadata(track, model, compact = true) }
-                            PlayerFavorite(track, model)
+            NativePluginActions(model, "lyrics")
+            if (track == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.native_select_song)) }
+            } else if (presetLayout) {
+                PresetNowPlaying(model, share)
+            } else HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("player-pages")) { page ->
+                val artworkModifier = if (pager.settledPage == page) sharedArtwork?.invoke(track) ?: Modifier else Modifier
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val availableHeight = maxHeight
+                    val landscape = maxWidth >= 600.dp && maxWidth > maxHeight
+                    if (page == 1) {
+                        val header: @Composable (Modifier) -> Unit = { modifier ->
+                            Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                                Artwork(playerCoverImage(track.artwork), artworkModifier.size(48.dp).clickable { selectPage(0) }, movingCover = movingCover)
+                                Box(Modifier.weight(1f).padding(start = 14.dp)) { PlayerMetadata(track, model, compact = true) }
+                                PlayerFavorite(track, model)
+                            }
                         }
-                    }
-                    val lyricPane: @Composable (Modifier) -> Unit = { modifier ->
-                        Box(modifier.clipToBounds()) {
-                            LyricList(lyrics, clock, preferences.lyrics,
-                                { model.command("player_seek", JSONObject().put("positionMs", it)) },
-                                Modifier.fillMaxSize(), baseSize = 30f, fadeEdges = true,
-                                playing = player.playing && player.phase == "playing")
+                        val lyricPane: @Composable (Modifier) -> Unit = { modifier ->
+                            Box(modifier.clipToBounds()) {
+                                LyricList(lyrics, clock, preferences.lyrics,
+                                    { model.command("player_seek", JSONObject().put("positionMs", it)) },
+                                    Modifier.fillMaxSize(), baseSize = 30f, fadeEdges = true,
+                                    playing = player.playing && player.phase == "playing")
+                            }
                         }
-                    }
-                    if (landscape) {
-                        Row(Modifier.widthIn(max = 1100.dp).fillMaxSize().align(Alignment.Center).padding(24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            Column(Modifier.weight(0.48f).fillMaxHeight()) {
-                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                                    header(Modifier.fillMaxWidth())
+                        if (landscape) {
+                            Row(Modifier.widthIn(max = NativePlayerLandscapeContentMaxWidth).fillMaxSize().align(Alignment.Center).padding(24.dp),
+                                horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                Column(Modifier.weight(0.48f).fillMaxHeight()) {
+                                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                        header(Modifier.fillMaxWidth())
+                                    }
+                                    PlayerControls(player, model, compact = true)
+                                }
+                                lyricPane(Modifier.weight(0.52f).fillMaxHeight())
+                            }
+                        } else {
+                            Column(Modifier.widthIn(max = NativePlayerPortraitContentMaxWidth).fillMaxSize().align(Alignment.Center).padding(top = 12.dp)) {
+                                header(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+                                lyricPane(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp))
+                                PlayerControls(player, model, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp))
+                            }
+                        }
+                    } else if (landscape) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                            PlayerCover(track, Modifier.weight(1f).fillMaxHeight(), artworkModifier, movingCover) { selectPage(1) }
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Bottom) {
+                                    PlayerSongInfo(track, player, model)
                                 }
                                 PlayerControls(player, model, compact = true)
                             }
-                            lyricPane(Modifier.weight(0.52f).fillMaxHeight())
                         }
                     } else {
-                        Column(Modifier.widthIn(max = 960.dp).fillMaxSize().align(Alignment.Center).padding(top = 12.dp)) {
-                            header(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
-                            lyricPane(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp))
-                            PlayerControls(player, model, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp))
-                        }
-                    }
-                } else if (landscape) {
-                    Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                        PlayerCover(track, Modifier.weight(1f).fillMaxHeight(), artworkModifier, movingCover) { selectPage(1) }
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
-                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Bottom) {
+                        val horizontalPadding = if (maxWidth < 360.dp) 20.dp else 28.dp
+                        Column(Modifier.widthIn(max = 480.dp).fillMaxSize().align(Alignment.Center).padding(horizontal = horizontalPadding).padding(bottom = 20.dp)) {
+                            PlayerCover(track, Modifier.weight(1f).fillMaxWidth(), artworkModifier, movingCover) { selectPage(1) }
+                            // Metadata can scroll at large font sizes; playback controls keep their position.
+                            Column(Modifier.heightIn(max = availableHeight * 0.38f).verticalScroll(rememberScrollState()).testTag("player-main-controls")) {
                                 PlayerSongInfo(track, player, model)
+                                PlayerLyricTeaser(lyrics, clock, preferences.lyrics) { selectPage(1) }
                             }
-                            PlayerControls(player, model, compact = true)
+                            Spacer(Modifier.height(16.dp))
+                            PlayerControls(player, model)
                         }
-                    }
-                } else {
-                    val horizontalPadding = if (maxWidth < 360.dp) 20.dp else 28.dp
-                    Column(Modifier.widthIn(max = 480.dp).fillMaxSize().align(Alignment.Center).padding(horizontal = horizontalPadding).padding(bottom = 20.dp)) {
-                        PlayerCover(track, Modifier.weight(1f).fillMaxWidth(), artworkModifier, movingCover) { selectPage(1) }
-                        // Metadata can scroll at large font sizes; playback controls keep their position.
-                        Column(Modifier.heightIn(max = availableHeight * 0.38f).verticalScroll(rememberScrollState()).testTag("player-main-controls")) {
-                            PlayerSongInfo(track, player, model)
-                            PlayerLyricTeaser(lyrics, clock, preferences.lyrics) { selectPage(1) }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        PlayerControls(player, model)
                     }
                 }
             }

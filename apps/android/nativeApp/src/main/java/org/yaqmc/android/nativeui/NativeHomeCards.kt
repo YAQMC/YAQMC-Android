@@ -133,11 +133,15 @@ internal fun RadarRecommendationGrid(tracks: List<Track>, model: NativeViewModel
     if (tracks.isEmpty()) return
     val player by model.player.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columnWidth = (maxWidth - 36.dp).coerceAtLeast(220.dp)
+        val visibleColumns = if (maxWidth >= 720.dp) 2 else 1
+        val columnSpacing = 12.dp
+        val peekWidth = 36.dp
+        val columnWidth = ((maxWidth - peekWidth - columnSpacing * (visibleColumns - 1).toFloat()) / visibleColumns.toFloat())
+            .coerceAtLeast(220.dp)
         val listState = rememberLazyListState()
         LazyRow(Modifier.fillMaxWidth().testTag("radar-pager"), state = listState,
             flingBehavior = rememberSnapFlingBehavior(lazyListState = listState, snapPosition = SnapPosition.Start),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(columnSpacing)) {
             itemsIndexed(tracks.chunked(3)) { index, column ->
                 Column(Modifier.width(columnWidth).testTag("radar-column-$index"),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {

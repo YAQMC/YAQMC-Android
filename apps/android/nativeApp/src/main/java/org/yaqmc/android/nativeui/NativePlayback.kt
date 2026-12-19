@@ -86,6 +86,7 @@ internal fun MiniPlayer(
     openPlayer: () -> Unit = model::openPlayer,
     sharedArtwork: (@Composable (Track) -> Modifier)? = null,
     movingCover: coil3.Image? = null,
+    contentModifier: Modifier = Modifier,
 ) {
     val player by model.player.collectAsStateWithLifecycle()
     val current = player.current ?: return
@@ -134,100 +135,102 @@ internal fun MiniPlayer(
         }
     }
     Surface(Modifier.pluginRegion(model, "player-bar"), color = pluginRegionColor(model, "player-bar", MaterialTheme.colorScheme.surface), tonalElevation = 3.dp) {
-        Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).pointerInput(current.key) {
-                val threshold = 72.dp.toPx()
-                var delta = 0f
-                fun settle() {
-                    swipeJob?.cancel()
-                    swipeJob = scope.launch {
-                        swipeOffset.snapTo(dragX)
-                        dragging = false
-                        swipeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                    }
-                }
-                detectHorizontalDragGestures(
-                    onDragStart = {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(contentModifier) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).pointerInput(current.key) {
+                    val threshold = 72.dp.toPx()
+                    var delta = 0f
+                    fun settle() {
                         swipeJob?.cancel()
-                        val width = rowWidth.toFloat()
-                        val settled = if (pendingSwipe && anchorKey != current.key) swipeOffset.value + swipeDirection * width else swipeOffset.value
-                        anchorKey = current.key
-                        pendingSwipe = false
-                        delta = if (width > 0f) settled.coerceIn(-width, width) else settled
-                        dragX = delta
-                        dragging = true
-                    },
-                    onDragCancel = { delta = 0f; settle() },
-                    onDragEnd = {
-                        val dx = delta
-                        delta = 0f
-                        val width = rowWidth.toFloat()
-                        val direction = when { dx <= -threshold -> 1; dx >= threshold -> -1; else -> 0 }
-                        val fromKey = current.key
-                        val p = latestPlayer.value
-                        val entry = when (direction) { 1 -> miniPlayerNextEntry(p); -1 -> miniPlayerPreviousEntry(p); else -> null }
-                        if (entry == null || width <= 0f) settle()
-                        else {
-                            swipeDirection = direction
-                            pendingSwipe = true
+                        swipeJob = scope.launch {
+                            swipeOffset.snapTo(dragX)
+                            dragging = false
+                            swipeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                        }
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = {
                             swipeJob?.cancel()
-                            swipeJob = scope.launch {
-                                swipeOffset.snapTo(dragX)
-                                dragging = false
-                                // Slide the neighbour all the way in, then play exactly that queue entry
-                                // so the switch matches the page the finger revealed.
-                                swipeOffset.animateTo(-direction * width, tween(180, easing = FastOutSlowInEasing))
-                                model.playQueueEntry(entry.id)
-                                val changed = withTimeoutOrNull(900) { model.player.first { it.current?.key != fromKey } }
-                                if (changed == null) {
-                                    pendingSwipe = false
-                                    swipeOffset.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                            val width = rowWidth.toFloat()
+                            val settled = if (pendingSwipe && anchorKey != current.key) swipeOffset.value + swipeDirection * width else swipeOffset.value
+                            anchorKey = current.key
+                            pendingSwipe = false
+                            delta = if (width > 0f) settled.coerceIn(-width, width) else settled
+                            dragX = delta
+                            dragging = true
+                        },
+                        onDragCancel = { delta = 0f; settle() },
+                        onDragEnd = {
+                            val dx = delta
+                            delta = 0f
+                            val width = rowWidth.toFloat()
+                            val direction = when { dx <= -threshold -> 1; dx >= threshold -> -1; else -> 0 }
+                            val fromKey = current.key
+                            val p = latestPlayer.value
+                            val entry = when (direction) { 1 -> miniPlayerNextEntry(p); -1 -> miniPlayerPreviousEntry(p); else -> null }
+                            if (entry == null || width <= 0f) settle()
+                            else {
+                                swipeDirection = direction
+                                pendingSwipe = true
+                                swipeJob?.cancel()
+                                swipeJob = scope.launch {
+                                    swipeOffset.snapTo(dragX)
+                                    dragging = false
+                                    // Slide the neighbour all the way in, then play exactly that queue entry
+                                    // so the switch matches the page the finger revealed.
+                                    swipeOffset.animateTo(-direction * width, tween(180, easing = FastOutSlowInEasing))
+                                    model.playQueueEntry(entry.id)
+                                    val changed = withTimeoutOrNull(900) { model.player.first { it.current?.key != fromKey } }
+                                    if (changed == null) {
+                                        pendingSwipe = false
+                                        swipeOffset.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                                    }
+                                }
+                            }
+                        },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val p = latestPlayer.value
+                        val canNext = miniPlayerCanSwipe(p, 1)
+                        val canPrevious = miniPlayerCanSwipe(p, -1)
+                        val width = rowWidth.toFloat()
+                        delta = (delta + dragAmount).let { if (width > 0f) it.coerceIn(if (canNext) -width else 0f, if (canPrevious) width else 0f) else it }
+                        dragX = delta
+                    }
+                }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).clipToBounds().onSizeChanged { rowWidth = it.width }) {
+                        val width = rowWidth
+                        if (width > 0) {
+                            val pageWidth = with(LocalDensity.current) { width.toDp() }
+                            // requiredWidth centers the three pages inside the viewport, so offset 0 shows
+                            // the middle (current) page; the neighbours sit one page to either side.
+                            Row(Modifier.requiredWidth(pageWidth * 3).graphicsLayer {
+                                translationX = when {
+                                    dragging -> dragX
+                                    pendingSwipe && anchorKey != current.key -> swipeOffset.value + swipeDirection * width
+                                    else -> swipeOffset.value
+                                }
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.width(pageWidth).clearAndSetSemantics {}) {
+                                    previousTrack?.let { MiniPlayerTrack(it, model, movingCover = null, sharedArtwork = null, openPlayer = openPlayer) }
+                                }
+                                Box(Modifier.width(pageWidth)) {
+                                    MiniPlayerTrack(current, model, player = player, movingCover = movingCover, sharedArtwork = sharedArtwork, openPlayer = openPlayer)
+                                }
+                                Box(Modifier.width(pageWidth).clearAndSetSemantics {}) {
+                                    nextTrack?.let { MiniPlayerTrack(it, model, movingCover = null, sharedArtwork = null, openPlayer = openPlayer) }
                                 }
                             }
                         }
-                    },
-                ) { change, dragAmount ->
-                    change.consume()
-                    val p = latestPlayer.value
-                    val canNext = miniPlayerCanSwipe(p, 1)
-                    val canPrevious = miniPlayerCanSwipe(p, -1)
-                    val width = rowWidth.toFloat()
-                    delta = (delta + dragAmount).let { if (width > 0f) it.coerceIn(if (canNext) -width else 0f, if (canPrevious) width else 0f) else it }
-                    dragX = delta
-                }
-            }, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).clipToBounds().onSizeChanged { rowWidth = it.width }) {
-                    val width = rowWidth
-                    if (width > 0) {
-                        val pageWidth = with(LocalDensity.current) { width.toDp() }
-                        // requiredWidth centers the three pages inside the viewport, so offset 0 shows
-                        // the middle (current) page; the neighbours sit one page to either side.
-                        Row(Modifier.requiredWidth(pageWidth * 3).graphicsLayer {
-                            translationX = when {
-                                dragging -> dragX
-                                pendingSwipe && anchorKey != current.key -> swipeOffset.value + swipeDirection * width
-                                else -> swipeOffset.value
-                            }
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(pageWidth).clearAndSetSemantics {}) {
-                                previousTrack?.let { MiniPlayerTrack(it, model, movingCover = null, sharedArtwork = null, openPlayer = openPlayer) }
-                            }
-                            Box(Modifier.width(pageWidth)) {
-                                MiniPlayerTrack(current, model, player = player, movingCover = movingCover, sharedArtwork = sharedArtwork, openPlayer = openPlayer)
-                            }
-                            Box(Modifier.width(pageWidth).clearAndSetSemantics {}) {
-                                nextTrack?.let { MiniPlayerTrack(it, model, movingCover = null, sharedArtwork = null, openPlayer = openPlayer) }
-                            }
-                        }
                     }
+                    Transport(if (player.playing) NativeIcons.Pause else NativeIcons.Play, stringResource(if (player.playing) R.string.native_pause else R.string.native_play)) { model.command("player_toggle") }
+                    Transport(NativeIcons.ListMusic, stringResource(R.string.native_queue)) { model.openQueue() }
+                    TrackMenu(current, model, share, playbackOptions = true)
                 }
-                Transport(if (player.playing) NativeIcons.Pause else NativeIcons.Play, stringResource(if (player.playing) R.string.native_pause else R.string.native_play)) { model.command("player_toggle") }
-                Transport(NativeIcons.ListMusic, stringResource(R.string.native_queue)) { model.openQueue() }
-                TrackMenu(current, model, share, playbackOptions = true)
+                NativePluginActions(model, "playerBar")
+                if (player.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                else LinearWavyProgressIndicator(progress = { (player.position.toFloat() / player.duration.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             }
-            NativePluginActions(model, "playerBar")
-            if (player.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-            else LinearWavyProgressIndicator(progress = { (player.position.toFloat() / player.duration.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

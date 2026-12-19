@@ -205,6 +205,8 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         val playingPage = destination.kind == "player"
         val listeningPage = playingPage || destination.kind == "queue"
         val browsingPage = destination.kind !in nativeUtilityDestinations && !listeningPage
+        val railVisible = wide && browsingPage
+        val contentMaxWidth = nativePageContentMaxWidth(destination.kind)
         val pageKey = if (destination.kind == "search") "${destination.providerId}:${destination.profileId}:search:${destination.searchKind}" else "${destination.providerId}:${destination.profileId}:${destination.pluginId}:${destination.kind}:${destination.id}:${destination.tab}"
         LaunchedEffect(pageKey) {
             savedPages.remove(pageKey)
@@ -223,76 +225,92 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 if (!playingPage) {
-                val barColors = TopAppBarDefaults.topAppBarColors(containerColor = if (listeningPage) Color.Transparent else colors.background)
-                val navigationIcon: @Composable () -> Unit = {
-                    if (destination.kind !in roots.map { it.first }) IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }) {
-                        Icon(NativeIcons.ArrowLeft, stringResource(R.string.native_back))
+                    val topBarBackground = if (listeningPage) Color.Transparent else colors.background
+                    val barColors = TopAppBarDefaults.topAppBarColors(containerColor = topBarBackground)
+                    val navigationIcon: @Composable () -> Unit = {
+                        if (destination.kind !in roots.map { it.first }) IconButton(onClick = { if (!model.back()) model.navigate(NativeRoute(), true) }) {
+                            Icon(NativeIcons.ArrowLeft, stringResource(R.string.native_back))
+                        }
                     }
-                }
-                val barActions: @Composable RowScope.() -> Unit = {
-                    if (destination.kind == "account") IconButton(onClick = { model.navigate(NativeRoute("settings")) }, modifier = Modifier.testTag("open-settings")) {
-                        Icon(NativeIcons.Settings, stringResource(R.string.native_settings))
+                    val barActions: @Composable RowScope.() -> Unit = {
+                        if (destination.kind == "account") IconButton(onClick = { model.navigate(NativeRoute("settings")) }, modifier = Modifier.testTag("open-settings")) {
+                            Icon(NativeIcons.Settings, stringResource(R.string.native_settings))
+                        }
                     }
-                }
-                when {
-                    destination.kind == "search" -> TopAppBar(colors = barColors, title = { SearchField(model, destination) }, navigationIcon = navigationIcon, actions = barActions)
-                    destination.kind in nativeBrowsingRoots -> TopAppBar(colors = barColors, title = { SearchEntry(model) }, navigationIcon = navigationIcon, actions = barActions)
-                    else -> MediumFlexibleTopAppBar(
-                        title = { PageTitle(model, destination) },
-                        navigationIcon = navigationIcon,
-                        actions = barActions,
-                        colors = barColors,
-                        scrollBehavior = topBarScroll,
-                    )
-                }
+                    Box(Modifier.fillMaxWidth().background(topBarBackground)
+                        .padding(start = if (railVisible) NativeNavigationRailWidth else 0.dp),
+                        contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()) {
+                            when {
+                                destination.kind == "search" -> TopAppBar(colors = barColors, title = { SearchField(model, destination) }, navigationIcon = navigationIcon, actions = barActions)
+                                destination.kind in nativeBrowsingRoots -> TopAppBar(colors = barColors, title = { SearchEntry(model) }, navigationIcon = navigationIcon, actions = barActions)
+                                else -> MediumFlexibleTopAppBar(
+                                    title = { PageTitle(model, destination) },
+                                    navigationIcon = navigationIcon,
+                                    actions = barActions,
+                                    colors = barColors,
+                                    scrollBehavior = topBarScroll,
+                                )
+                            }
+                        }
+                    }
                 }
             },
             bottomBar = {
                 if (browsingPage) {
-                Column {
-                    MiniPlayer(model, openShare, openPlayer = {
-                        playerOrigin = destination
-                        model.openPlayer()
-                    }, sharedArtwork = sharedArtwork, movingCover = movingCover)
-                    if (!wide) ShortNavigationBar(modifier = Modifier.pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
-                        ShortNavigationBarItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
-                            icon = { NavIcon(kind, label, selectedRoot == kind) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$kind"))
-                    } }
-                }
+                    Column {
+                        val playerBarContentModifier = Modifier
+                            .padding(start = if (railVisible) NativeNavigationRailWidth else 0.dp)
+                            .widthIn(max = contentMaxWidth)
+                            .fillMaxWidth()
+                        MiniPlayer(model, openShare, openPlayer = {
+                            playerOrigin = destination
+                            model.openPlayer()
+                        }, sharedArtwork = sharedArtwork, movingCover = movingCover,
+                            contentModifier = playerBarContentModifier)
+                        if (!wide) ShortNavigationBar(modifier = Modifier.pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
+                            ShortNavigationBarItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
+                                icon = { NavIcon(kind, label, selectedRoot == kind) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$kind"))
+                        } }
+                    }
                 }
             },
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).then(if (!playingPage && destination.kind != "search" && destination.kind !in nativeBrowsingRoots) Modifier.nestedScroll(topBarScroll.nestedScrollConnection) else Modifier)) {
-                if (wide && browsingPage) NavigationRail(Modifier.fillMaxHeight().pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
+                if (railVisible) NavigationRail(Modifier.fillMaxHeight().pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
                     NavigationRailItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
                         icon = { NavIcon(kind, label, selectedRoot == kind) }, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false).testTag("nav-$kind"))
                 } }
                 val entrance = if (listeningPage) Modifier else Modifier.clipToBounds().then(pageEntrance(destination))
-                Box(Modifier.weight(1f).fillMaxHeight().then(entrance)) {
-                    pageStates.SaveableStateProvider(pageKey) {
-                    when (destination.kind) {
-                        "library" -> Library(model)
-                        "account" -> Account(model, login)
-                        "settings" -> Settings(model)
-                        "plugins" -> NativePluginManager(model)
-                        "comments" -> NativeComments(model, destination)
-                        "plugin-store" -> NativePluginStore(model)
-                        "plugin-page" -> NativePluginPage(model, destination)
-                        "storage-settings" -> StorageSettings(model)
-                        "statistics" -> NativeStatistics(model)
-                        "diagnostics" -> NativeDiagnostics(model)
-                        "issue-report" -> NativeIssueReport(model)
-                        "about" -> NativeAbout(model)
-                        "lyric-settings" -> NativeLyricSettings(preferences.lyrics, model::setLyrics) { model.navigate(NativeRoute("lyric-presets")) }
-                        "lyric-presets" -> NativePluginPresetSettings(model)
-                        "appearance-settings" -> NativeAppearanceSettings(preferences.appearance, dark, model::setAppearance,
-                            { model.setAppearance(NativeAppearancePreferences()); model.setTheme("system") }, model::notify,
-                            preferences.theme, model::setTheme)
-                        "player" -> NowPlaying(model, openShare, playerPager, playerPresetLayout, { playerPresetLayout = it }, sharedArtwork, movingCover)
-                        "mv" -> MvPage(model)
-                        else -> Catalog(model, destination, openShare, reportDrawn,
-                            homeArtworkViewport = homeArtworkViewport?.takeIf { destination == pageRoute })
-                    }
+                Box(Modifier.weight(1f).fillMaxHeight().then(entrance), contentAlignment = Alignment.TopCenter) {
+                    val pageModifier = if (listeningPage) Modifier.fillMaxSize()
+                        else Modifier.widthIn(max = contentMaxWidth).fillMaxWidth().fillMaxHeight()
+                    Box(pageModifier) {
+                        pageStates.SaveableStateProvider(pageKey) {
+                            when (destination.kind) {
+                                "library" -> Library(model)
+                                "account" -> Account(model, login)
+                                "settings" -> Settings(model)
+                                "plugins" -> NativePluginManager(model)
+                                "comments" -> NativeComments(model, destination)
+                                "plugin-store" -> NativePluginStore(model)
+                                "plugin-page" -> NativePluginPage(model, destination)
+                                "storage-settings" -> StorageSettings(model)
+                                "statistics" -> NativeStatistics(model)
+                                "diagnostics" -> NativeDiagnostics(model)
+                                "issue-report" -> NativeIssueReport(model)
+                                "about" -> NativeAbout(model)
+                                "lyric-settings" -> NativeLyricSettings(preferences.lyrics, model::setLyrics) { model.navigate(NativeRoute("lyric-presets")) }
+                                "lyric-presets" -> NativePluginPresetSettings(model)
+                                "appearance-settings" -> NativeAppearanceSettings(preferences.appearance, dark, model::setAppearance,
+                                    { model.setAppearance(NativeAppearancePreferences()); model.setTheme("system") }, model::notify,
+                                    preferences.theme, model::setTheme)
+                                "player" -> NowPlaying(model, openShare, playerPager, playerPresetLayout, { playerPresetLayout = it }, sharedArtwork, movingCover)
+                                "mv" -> MvPage(model)
+                                else -> Catalog(model, destination, openShare, reportDrawn,
+                                    homeArtworkViewport = homeArtworkViewport?.takeIf { destination == pageRoute })
+                            }
+                        }
                     }
                 }
             }
