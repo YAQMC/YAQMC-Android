@@ -93,6 +93,8 @@ Windows PowerShell 使用 `./gradlew.bat`。输出为 `nativeApp/build/outputs/a
 
 Gradle 从根目录 `package.json` 读取版本，从 Git 读取源码提交，并自动调用 cargo-ndk 构建、打包当前 ABI 的 Rust Core。只改 Kotlin 时复用未变化的 Core；执行 Clean 后会重新编译。Studio 构建不依赖 npm，也无需手动复制 `.so`。
 
+`dev.yaqmc:amll-android` 在本地由同级 `amll-android` 仓库执行 `./gradlew :amll:publishReleasePublicationToMavenLocal` 提供；Android CI 通过 [prepare-amll-dependency.mjs](../scripts/ci/prepare-amll-dependency.mjs) 从固定提交构建并发布到 Runner 的 Maven Local。
+
 使用 Android Studio 时，可使用共享运行配置：
 
 | 配置               | 用途                                 |
