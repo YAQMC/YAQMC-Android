@@ -181,7 +181,8 @@ class NativePlaybackTest {
             compose.mainClock.advanceTimeByFrame()
             compose.mainClock.advanceTimeBy(1500)
             compose.onNodeWithTag("player-tab-lyrics").assertIsSelected()
-            compose.onNodeWithText("听见城市慢慢安静下来").assertIsDisplayed()
+            assertEquals("听见城市慢慢安静下来", activeLyricText())
+            compose.onNodeWithTag("lyrics-surface").assertIsDisplayed()
             val lyricsIndicator = indicator.getUnclippedBoundsInRoot().left
             assertTrue("The indicator has further to travel after the drag", lyricsIndicator > draggedIndicator)
             compose.onNodeWithTag("player-tab-cover").performClick()
@@ -699,9 +700,12 @@ class NativePlaybackTest {
     @Test fun miniPlayerSwipesAndKeepsPlayQueueAndMenuWithoutNavigatingUnexpectedly() {
         install("home")
         compose.onNodeWithTag("mini-player-open").performTouchInput { swipeLeft() }
-        compose.waitUntil(5000) { core.calls.count { it.first == "player_next" } == 1 }
+        compose.waitUntil(5000) { core.calls.count { it.first == "player_play_queue_entry" } == 1 }
+        assertEquals("e2", core.calls.last { it.first == "player_play_queue_entry" }.second.text("entryId"))
         compose.onNodeWithTag("mini-player-open").performTouchInput { swipeRight() }
-        compose.waitUntil(5000) { core.calls.count { it.first == "player_previous" } == 1 }
+        compose.waitForIdle()
+        assertEquals(1, core.calls.count { it.first == "player_play_queue_entry" })
+        assertFalse(core.calls.any { it.first == "player_previous" })
         compose.runOnIdle { assertEquals("home", model.route.value.kind) }
         compose.onNodeWithContentDescription("More actions for Current song").performClick()
         compose.onNodeWithText("Play queue").assertDoesNotExist()
@@ -715,7 +719,7 @@ class NativePlaybackTest {
         compose.onNodeWithTag("queue-menu-e0").performClick()
         compose.onNodeWithText("Song details").performClick()
         compose.runOnIdle { assertEquals(NativeRoute("song", "same-song"), model.route.value) }
-        assertEquals(1, core.calls.count { it.first == "player_previous" })
+        assertFalse(core.calls.any { it.first == "player_previous" })
     }
 
     @Test fun failedQueueEditClearsWaitStateAndDoesNotOptimisticallyMoveDuplicates() {

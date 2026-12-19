@@ -49,7 +49,7 @@ class NativePersonalizationUiTest {
             LyricLine(2000, 3000, "Third lyric")))
         compose.setContent { MaterialTheme(colorScheme = lightColorScheme()) {
             LyricList(document, clock, NativeLyricPreferences(blur = blurred.value, spring = false), {},
-                Modifier.fillMaxWidth().height(420.dp))
+                Modifier.fillMaxWidth().height(420.dp), playing = false)
         } }
         compose.waitUntil(5000) { activeLyricText() == "First lyric" }
         val surface = compose.onNodeWithTag("lyrics-surface")
@@ -74,7 +74,7 @@ class NativePersonalizationUiTest {
         })
         compose.setContent { MaterialTheme {
             LyricList(document, clock, NativeLyricPreferences(blur = false, spring = false), {},
-                Modifier.fillMaxWidth().height(420.dp))
+                Modifier.fillMaxWidth().height(420.dp), playing = false)
         } }
         compose.waitUntil(5000) { activeLyricText() == "Initial line 10" }
         compose.onNodeWithTag("lyrics-surface").assertIsDisplayed()
@@ -95,7 +95,7 @@ class NativePersonalizationUiTest {
         val seeks = mutableListOf<Long>()
         compose.setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color.Red)) {
             LyricList(document.value, clock, settings, seeks::add,
-                Modifier.fillMaxWidth().height(420.dp).padding(top = 24.dp))
+                Modifier.fillMaxWidth().height(420.dp).padding(top = 24.dp), playing = false)
         } }
         compose.waitUntil(5000) { activeLyricText() == "你好，🎵你好" }
         val pixels = compose.onNodeWithTag("lyrics-surface").captureToImage().toPixelMap()

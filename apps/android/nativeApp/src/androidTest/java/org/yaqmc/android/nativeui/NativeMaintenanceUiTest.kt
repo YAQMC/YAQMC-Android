@@ -446,7 +446,7 @@ class NativeMaintenanceUiTest {
 
     @Test fun yearlyTrendKeepsRankingsReachableAndLocalizesDimensions() {
         respond = { method, _ -> if (method == "statistics_snapshot") {
-            JSONObject("""{"recordCount":365,"qualities":[{"key":"lossless","listenedMs":90000}],"providers":[{"key":"qqmusic","listenedMs":90000}]}""")
+            JSONObject("""{"recordCount":365,"qualities":[{"key":"lossless","listenedMs":90000}],"providers":[{"key":"qqmusic","listenedMs":90000}],"topSongs":[{"id":"s1","providerId":"qqmusic","title":"Fixture song","subtitle":"Fixture artist","listenedMs":90000}]}""")
                 .put("daily", JSONArray((0 until 365).map { day ->
                     JSONObject().put("dayStartMs", 1767225600000L + day * 86400000L).put("listenedMs", (day % 9 + 1) * 60000)
                 }))

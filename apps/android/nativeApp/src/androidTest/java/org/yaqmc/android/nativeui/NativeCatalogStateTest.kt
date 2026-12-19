@@ -130,7 +130,7 @@ class NativeCatalogStateTest {
             "provider_account_refresh" -> { releaseRevalidation.await(); JSONObject() }
             "provider_home" -> {
                 val id = if (signedIn.get()) "account-home" else "guest-home"
-                JSONObject("""{"madeForYou":[{"id":"$id","title":"$id"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"$id","title":"$id"}]}""")
             }
             else -> JSONObject()
         } }
@@ -149,7 +149,7 @@ class NativeCatalogStateTest {
             "provider_account_snapshot" -> if (signedIn.get()) authenticated() else JSONObject()
             "provider_home" -> {
                 val id = if (signedIn.get()) "account-home" else "guest-home"
-                JSONObject("""{"madeForYou":[{"id":"$id"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"$id"}]}""")
             }
             else -> JSONObject()
         } }
@@ -183,7 +183,7 @@ class NativeCatalogStateTest {
                 if (++attempts == 1) throw CoreFailure("core.command_error", "", retryable = true)
                 retryStarted.complete(Unit)
                 releaseRetry.await()
-                JSONObject("""{"madeForYou":[{"id":"recovered"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"recovered"}]}""")
             }
             else -> JSONObject()
         } }
@@ -202,7 +202,7 @@ class NativeCatalogStateTest {
         val fake = FakeCore { method, params -> when (method) {
             "provider_home" -> {
                 if (!params.optBoolean("refresh")) throw CoreFailure("core.command_error", "", retryable = true)
-                JSONObject("""{"madeForYou":[{"id":"recovered"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"recovered"}]}""")
             }
             else -> JSONObject()
         } }
@@ -219,7 +219,7 @@ class NativeCatalogStateTest {
     @Test fun homeShowsLoadingUntilProviderReturnsTheFeed() = runBlocking {
         val releaseUpdate = CompletableDeferred<Unit>()
         val fake = FakeCore { method, _ -> when (method) {
-            "provider_home" -> { releaseUpdate.await(); JSONObject("""{"madeForYou":[{"id":"updated"}]}""") }
+            "provider_home" -> { releaseUpdate.await(); JSONObject("""{"guessSonglist":[{"id":"updated"}]}""") }
             else -> JSONObject()
         } }
         withModel(fake, waitForHome = false) { model ->
@@ -241,7 +241,7 @@ class NativeCatalogStateTest {
         var fail = false
         val fake = FakeCore { method, _ -> when (method) {
             "provider_home" -> if (fail) throw CoreFailure("core.command_error", "", retryable = true)
-                else JSONObject("""{"madeForYou":[{"id":"cached"}]}""")
+                else JSONObject("""{"guessSonglist":[{"id":"cached"}]}""")
             else -> JSONObject()
         } }
         withModel(fake) { model ->
@@ -393,7 +393,7 @@ class NativeCatalogStateTest {
             "provider_account_snapshot" -> if (signedIn.get()) authenticated() else JSONObject()
             "provider_home" -> {
                 if (signedIn.get()) throw CoreFailure("core.protocol", "")
-                JSONObject("""{"madeForYou":[{"id":"guest-home"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"guest-home"}]}""")
             }
             else -> JSONObject()
         } }
@@ -419,7 +419,7 @@ class NativeCatalogStateTest {
                     releaseSecondHome.await()
                     throw CoreFailure("core.protocol", "")
                 }
-                JSONObject("""{"madeForYou":[{"id":"first-home"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"first-home"}]}""")
             }
             else -> JSONObject()
         } }
@@ -469,7 +469,7 @@ class NativeCatalogStateTest {
                     accountHomeStarted.complete(Unit)
                     releaseAccountHome.await()
                 }
-                JSONObject("""{"madeForYou":[{"id":"$id","title":"$id"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"$id","title":"$id"}]}""")
             }
             else -> JSONObject()
         } }
@@ -504,7 +504,7 @@ class NativeCatalogStateTest {
                     release.await()
                     "fresh-home"
                 } else "cached-home"
-                JSONObject("""{"madeForYou":[{"id":"$id","title":"$id"}]}""")
+                JSONObject("""{"guessSonglist":[{"id":"$id","title":"$id"}]}""")
             }
             else -> JSONObject()
         } }
@@ -794,7 +794,7 @@ class NativeCatalogStateTest {
         try { if (waitForHome) await { model.page.value.loaded }; block(model) }
         finally { withContext(Dispatchers.Main) { model.viewModelScope.cancel(); model.closePicker(); model.stopObserving() } }
     }
-    private fun homeFeed(id: String) = JSONObject("""{"madeForYou":[{"id":"$id"}]}""")
+    private fun homeFeed(id: String) = JSONObject("""{"guessSonglist":[{"id":"$id"}]}""")
     private suspend fun <T> main(block: suspend () -> T): T = withContext(Dispatchers.Main) { block() }
     private suspend fun await(condition: () -> Boolean) { withTimeout(5000) { while (!condition()) delay(10) } }
     private class FakeCore(val respond: suspend (String, JSONObject) -> JSONObject) : NativeCoreApi {
