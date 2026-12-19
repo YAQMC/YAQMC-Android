@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.util.UnstableApi
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -70,7 +69,6 @@ private fun PlayerHighRefresh() {
 }
 
 /** The listening surface has its own chrome; playback and lyric state remain owned by the model. */
-@UnstableApi
 @Composable
 internal fun NowPlaying(
     model: NativeViewModel, share: (Track) -> Unit, pager: PagerState,
@@ -237,7 +235,6 @@ private fun PlayerCover(track: Track, modifier: Modifier, artworkModifier: Modif
     }
 }
 
-@UnstableApi
 @Composable
 private fun PlayerMetadata(track: Track, model: NativeViewModel, compact: Boolean = false) {
     val available = track.providerId == "qqmusic"
@@ -257,7 +254,6 @@ private fun PlayerMetadata(track: Track, model: NativeViewModel, compact: Boolea
     }
 }
 
-@UnstableApi
 @Composable
 private fun PlayerSongInfo(track: Track, player: PlayerState, model: NativeViewModel) {
     val available = track.providerId == "qqmusic"
@@ -279,7 +275,6 @@ private fun PlayerSongInfo(track: Track, player: PlayerState, model: NativeViewM
     }
 }
 
-@UnstableApi
 @Composable
 private fun PlayerFavorite(track: Track, model: NativeViewModel) {
     val account by model.account.collectAsStateWithLifecycle()
@@ -311,7 +306,6 @@ private fun PlayerLyricTeaser(lyrics: Lyrics, clock: State<Long>, settings: Nati
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@UnstableApi
 @Composable
 private fun PlayerControls(player: PlayerState, model: NativeViewModel, modifier: Modifier = Modifier, compact: Boolean = false) {
     var seeking by remember(player.currentEntry?.id, player.current?.key) { mutableStateOf<Float?>(null) }

@@ -11,7 +11,6 @@ import org.yaqmc.android.update.AndroidUpdateChecker
 import org.yaqmc.android.update.AndroidUpdateResult
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.util.UnstableApi
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +58,6 @@ private fun AccountUi.homeContentKey(): String = listOf(
     state, identity, nickname, avatar, entitlement?.toString().orEmpty(),
 ).joinToString("\u0000")
 
-@UnstableApi
 internal class NativeViewModel(application: Application, val core: NativeCoreApi,
     private val checkUpdate: () -> AndroidUpdateResult = {
         AndroidUpdateChecker(BuildConfig.VERSION_NAME.substringBefore("-native-")).check()

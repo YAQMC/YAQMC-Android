@@ -21,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -94,7 +93,6 @@ private suspend fun requestComments(
 }
 
 /** Comment pages use the provider/profile and opaque cursor supplied by Core. */
-@UnstableApi
 @Composable
 internal fun NativeComments(model: NativeViewModel, route: NativeRoute) {
     val scope = rememberCoroutineScope()

@@ -1,7 +1,6 @@
 package org.yaqmc.android.nativeui
 
 import android.content.Context
-import androidx.media3.common.util.UnstableApi
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -33,7 +32,6 @@ internal interface NativeCoreApi {
         invoke(method, params, host) as? JSONObject ?: throw CoreFailure("core.protocol", "")
 }
 
-@UnstableApi
 internal class NativeCore(private val context: Context) : NativeCoreApi {
     override suspend fun invoke(method: String, params: JSONObject, host: Boolean): Any? = withCoreDeadline(
         when {

@@ -2,6 +2,7 @@ package org.yaqmc.android.media
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
@@ -10,7 +11,7 @@ import androidx.media3.datasource.TransferListener
 import java.io.IOException
 import org.yaqmc.android.core.CoreManager
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 class NativeAudioDataSource(private val streamId: Long) : BaseDataSource(/* isNetwork = */ false) {
     private var dataSpec: DataSpec? = null
     private var bytesRemaining: Long = 0
@@ -76,7 +77,7 @@ class NativeAudioDataSource(private val streamId: Long) : BaseDataSource(/* isNe
 
 }
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 class NativeAudioDataSourceFactory(
     private val defaultFactory: DataSource.Factory,
 ) : DataSource.Factory {

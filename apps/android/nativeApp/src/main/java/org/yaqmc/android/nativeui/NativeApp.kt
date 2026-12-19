@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowCompat
-import androidx.media3.common.util.UnstableApi
 import coil3.Image as CoilImage
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -69,7 +68,6 @@ import org.yaqmc.android.AndroidStartupDiagnostics
 import org.yaqmc.android.R
 
 @OptIn(ExperimentalMaterial3Api::class)
-@UnstableApi
 @Composable
 internal fun NativeApp(model: NativeViewModel, login: (String) -> Unit, share: (Track, SongShareKind) -> Unit, reportDrawn: () -> Unit,
     startupDiagnostics: AndroidStartupDiagnostics? = null,
@@ -89,7 +87,6 @@ internal fun NativeApp(model: NativeViewModel, login: (String) -> Unit, share: (
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
-@UnstableApi
 @Composable
 private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: (Track, SongShareKind) -> Unit, reportDrawn: () -> Unit,
     startupDiagnostics: AndroidStartupDiagnostics?,
@@ -366,7 +363,6 @@ private fun pageEntrance(route: NativeRoute): Modifier {
     }
 }
 
-@UnstableApi
 @Composable
 private fun PageTitle(model: NativeViewModel, route: NativeRoute) {
     val page by model.page.collectAsStateWithLifecycle()
@@ -379,7 +375,6 @@ private fun PageTitle(model: NativeViewModel, route: NativeRoute) {
     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("page-title"))
 }
 
-@UnstableApi
 @Composable
 private fun SearchEntry(model: NativeViewModel) {
     Row(
@@ -439,7 +434,6 @@ internal fun OriginalVersionBadge(modifier: Modifier = Modifier) {
     }
 }
 
-@UnstableApi
 @Composable
 internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Unit, homeArtworkViewport: HomeArtworkViewport? = null, enabled: Boolean = true, play: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(enabled = enabled, onClick = play).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -461,7 +455,6 @@ internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Un
     }
 }
 
-@UnstableApi
 @Composable
 private fun Account(model: NativeViewModel, login: (String) -> Unit) {
     val account by model.account.collectAsStateWithLifecycle()

@@ -10,6 +10,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -19,7 +20,7 @@ import org.json.JSONObject
 import org.yaqmc.android.core.CoreManager
 
 /** Media3 Player facade. Rust Core remains the only playback engine and clock. */
-@UnstableApi
+@OptIn(UnstableApi::class)
 class CorePlayer(
     looper: Looper,
     private val beforePlay: () -> Boolean,

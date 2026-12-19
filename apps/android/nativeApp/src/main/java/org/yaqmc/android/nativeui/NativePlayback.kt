@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -78,7 +77,6 @@ internal fun PlaybackModeControl(player: PlayerState, model: NativeViewModel, mo
     }
 }
 
-@UnstableApi
 @Composable
 internal fun MiniPlayer(
     model: NativeViewModel,
@@ -324,7 +322,6 @@ internal fun QualityPicker(current: String, selection: SourceSelection? = null, 
     }
 }
 
-@UnstableApi
 @Composable
 internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> Unit, queueEntry: QueueItem? = null,
     playbackOptions: Boolean = false, presetLayout: (() -> Unit)? = null, showSleepTimer: Boolean = playbackOptions) {
@@ -415,7 +412,6 @@ internal fun SongShareDialog(track: Track, close: () -> Unit, share: (Track, Son
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@UnstableApi
 @Composable
 internal fun QueueSheet(model: NativeViewModel, share: (Track) -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -432,7 +428,6 @@ internal fun QueueSheet(model: NativeViewModel, share: (Track) -> Unit, onDismis
     }
 }
 
-@UnstableApi
 @Composable
 internal fun Queue(model: NativeViewModel, share: (Track) -> Unit, modifier: Modifier = Modifier) {
     val player by model.player.collectAsStateWithLifecycle()
@@ -519,7 +514,6 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit, modifier: Mod
     }
 }
 
-@UnstableApi
 @Composable
 private fun QueueRow(entry: QueueItem, model: NativeViewModel, share: (Track) -> Unit, current: Boolean) {
     val track = entry.track
@@ -542,7 +536,6 @@ private fun QueueRow(entry: QueueItem, model: NativeViewModel, share: (Track) ->
     }
 }
 
-@UnstableApi
 @Composable
 internal fun PresetNowPlaying(model: NativeViewModel, share: (Track) -> Unit) {
     val player by model.player.collectAsStateWithLifecycle()

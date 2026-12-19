@@ -10,10 +10,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.util.UnstableApi
 import org.yaqmc.android.R
 
-@UnstableApi
 @Composable
 internal fun Library(model: NativeViewModel) {
     val account by model.account.collectAsStateWithLifecycle()

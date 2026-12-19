@@ -26,7 +26,6 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import org.json.JSONObject
-import androidx.media3.common.util.UnstableApi
 import org.yaqmc.android.R
 
 internal data class StatisticsEntity(val id: String, val providerId: String, val title: String, val subtitle: String, val listenedMs: Long)
@@ -69,7 +68,6 @@ internal data class NativeStatisticsState(
     val exporting: String? = null,
 )
 
-@UnstableApi
 @Composable
 internal fun NativeStatistics(model: NativeViewModel) {
     var section by rememberSaveable { mutableStateOf("local") }
@@ -85,7 +83,6 @@ internal fun NativeStatistics(model: NativeViewModel) {
     }
 }
 
-@UnstableApi
 @Composable
 private fun LocalStatistics(model: NativeViewModel) {
     val state by model.statistics.collectAsStateWithLifecycle()

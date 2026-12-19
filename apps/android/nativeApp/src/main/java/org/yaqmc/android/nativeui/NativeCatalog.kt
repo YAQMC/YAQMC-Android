@@ -37,12 +37,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
 import org.yaqmc.android.R
 
 @OptIn(ExperimentalMaterial3Api::class)
-@UnstableApi
 @Composable
 internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) -> Unit, reportDrawn: () -> Unit,
     homeArtworkViewport: HomeArtworkViewport? = null,
@@ -211,7 +209,6 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
     }
 }
 
-@UnstableApi
 @Composable
 internal fun SearchField(model: NativeViewModel, route: NativeRoute) {
     var input by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(route.query)) }
@@ -233,7 +230,6 @@ internal fun SearchField(model: NativeViewModel, route: NativeRoute) {
             trailingIcon = { if (input.text.isNotEmpty()) IconButton(onClick = { input = TextFieldValue("") }) { Icon(NativeIcons.X, stringResource(R.string.native_clear_search)) } })
 }
 
-@UnstableApi
 @Composable
 private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Modifier, homeArtworkViewport: HomeArtworkViewport?, enabled: Boolean) {
     val preparingCard by model.preparingCard.collectAsStateWithLifecycle()
@@ -263,7 +259,6 @@ private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Mod
     }
 }
 
-@UnstableApi
 @Composable
 internal fun EntityLinks(links: List<EntityLink>, model: NativeViewModel, compact: Boolean = false) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { links.filter { it.title.isNotBlank() }.forEach { link ->

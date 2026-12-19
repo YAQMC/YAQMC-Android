@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.util.UnstableApi
 import org.json.JSONObject
 import org.yaqmc.android.R
 import java.text.DateFormat
@@ -62,7 +61,6 @@ internal fun AccountMembership(account: AccountUi) {
     }
 }
 
-@UnstableApi
 @Composable
 internal fun AccountLibraryNotice(account: AccountUi, model: NativeViewModel) {
     if (account.authenticated) return
@@ -80,7 +78,6 @@ internal fun AccountLibraryNotice(account: AccountUi, model: NativeViewModel) {
     }
 }
 
-@UnstableApi
 @Composable
 internal fun PlaylistActions(model: NativeViewModel, route: NativeRoute, page: CatalogPage) {
     val account by model.account.collectAsStateWithLifecycle()
@@ -124,7 +121,6 @@ internal fun PlaylistActions(model: NativeViewModel, route: NativeRoute, page: C
     confirmRemove?.let { track -> Confirm(stringResource(R.string.native_confirm_remove_current, track.title), { confirmRemove = null }) { model.mutatePlaylist("remove", summary, track = track) } }
 }
 
-@UnstableApi
 @Composable
 internal fun AddToPlaylistDialog(model: NativeViewModel) {
     val picker by model.picker.collectAsStateWithLifecycle()

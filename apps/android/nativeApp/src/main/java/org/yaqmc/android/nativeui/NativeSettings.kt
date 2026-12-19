@@ -24,7 +24,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.util.UnstableApi
 import org.json.JSONObject
 import org.yaqmc.android.R
 
@@ -41,7 +40,6 @@ internal data class NativePlayReportState(
     }
 }
 
-@UnstableApi
 @Composable
 internal fun Settings(model: NativeViewModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -196,7 +194,6 @@ internal fun NativeChoiceDialog(title: String, current: String, choices: List<Pa
     }, confirmButton = { NativeTextButton(onClick = close) { Text(stringResource(R.string.native_cancel)) } })
 }
 
-@UnstableApi
 @Composable
 internal fun StorageSettings(model: NativeViewModel) {
     val cache by model.cache.collectAsStateWithLifecycle()

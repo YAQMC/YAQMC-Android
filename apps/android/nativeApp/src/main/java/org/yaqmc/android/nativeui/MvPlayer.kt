@@ -33,7 +33,7 @@ import org.yaqmc.android.R
  * Desktop parity for the MV page: Core resolves the provider stream through its loopback
  * proxy, and Media3 renders the returned video URL with simple local controls.
  */
-@UnstableApi
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun MvPage(model: NativeViewModel) {
     val state by model.page.collectAsStateWithLifecycle()

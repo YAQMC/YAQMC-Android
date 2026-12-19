@@ -12,6 +12,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
+import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -23,7 +24,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.io.File
 import org.yaqmc.android.core.CoreManager
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 class ExoAudioBackend(context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dataSourceFactory = DefaultDataSource.Factory(context.applicationContext)

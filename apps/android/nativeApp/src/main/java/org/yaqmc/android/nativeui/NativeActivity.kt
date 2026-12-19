@@ -10,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import org.json.JSONObject
@@ -24,7 +23,6 @@ import org.yaqmc.android.core.MobileLoginPolicy
 import org.yaqmc.android.media.PlaybackService
 import org.yaqmc.android.R
 
-@UnstableApi
 class NativeActivity : ComponentActivity() {
     private val model: NativeViewModel by viewModels()
     private val deepLinks = DeepLinkManager()

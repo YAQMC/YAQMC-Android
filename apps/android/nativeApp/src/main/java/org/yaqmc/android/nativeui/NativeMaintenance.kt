@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.yaqmc.android.BuildConfig
-import androidx.media3.common.util.UnstableApi
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +95,6 @@ internal fun copyFeedbackReport(context: Context, report: String, openWebsite: B
     }
 }
 
-@UnstableApi
 @Composable
 internal fun NativeDiagnostics(model: NativeViewModel) {
     val state by model.diagnostics.collectAsStateWithLifecycle()
@@ -182,7 +180,6 @@ internal fun NativeDiagnostics(model: NativeViewModel) {
     if (confirmUpload) ConfirmDiagnosticUpload("", close = { confirmUpload = false }, submit = model::submitDiagnosticBundle)
 }
 
-@UnstableApi
 @Composable
 internal fun NativeAbout(model: NativeViewModel) {
     val update by model.updateState.collectAsStateWithLifecycle()
@@ -252,7 +249,6 @@ internal data class NativeIssueState(
     val busy: Boolean = false, val error: Boolean = false,
 )
 
-@UnstableApi
 @Composable
 private fun FeedbackLogLevel(model: NativeViewModel) {
     val diagnostics by model.diagnostics.collectAsStateWithLifecycle()
@@ -276,7 +272,6 @@ private fun FeedbackLogLevel(model: NativeViewModel) {
     }
 }
 
-@UnstableApi
 @Composable
 internal fun NativeIssueReport(model: NativeViewModel) {
     val state by model.issueState.collectAsStateWithLifecycle()

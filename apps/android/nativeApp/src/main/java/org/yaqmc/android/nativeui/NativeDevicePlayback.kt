@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.util.UnstableApi
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,7 +70,6 @@ private fun resultSummary(result: JSONObject): Int {
  * Opt-in cross-device resume for one QQ Music account. The preview is read-only; only an explicit
  * confirmation replaces the local queue and sends one listening-state report.
  */
-@UnstableApi
 @Composable
 internal fun DevicePlaybackControl(track: Track, model: NativeViewModel) {
     val account by model.account.collectAsStateWithLifecycle()
