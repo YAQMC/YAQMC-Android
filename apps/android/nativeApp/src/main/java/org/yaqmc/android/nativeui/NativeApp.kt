@@ -150,9 +150,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             isAppearanceLightNavigationBars = !dark
         }
     }
-    val pluginContributions by model.plugins.contributions.collectAsStateWithLifecycle()
-    val colors = remember(preferences.appearance, dark, pluginContributions) { pluginColorScheme(nativeColorScheme(preferences.appearance, dark), pluginContributions) }
-    LaunchedEffect(preferences, dark) { model.plugins.displayPreferences(preferences, dark) }
+    val colors = remember(preferences.appearance, dark) { nativeColorScheme(preferences.appearance, dark) }
     val typography = remember(preferences.appearance.fontFamily) { nativeTypography(preferences.appearance.fontFamily) }
     val roots = nativeRootDestinations.map { it to titleFor(it).resolve() }
     val wide = LocalConfiguration.current.screenWidthDp >= 600
@@ -161,14 +159,11 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
         typography = typography,
-        shapes = pluginShapes(MaterialTheme.shapes, pluginContributions),
     ) {
         CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
         val snack = remember { SnackbarHostState() }
         val messageText = message?.resolve()
         LaunchedEffect(messageText) { messageText?.let { snack.showSnackbar(it); model.dismissMessage() } }
-        val pluginNotice = pluginContributions.optJSONObject("notice")
-        LaunchedEffect(pluginNotice?.optLong("id")) { pluginNotice?.text("message")?.takeIf(String::isNotBlank)?.let { snack.showSnackbar(it) } }
         Box(Modifier.fillMaxSize()) {
         // Player and queue share a stationary artwork layer instead of blurring two covers during the transition.
         if (sharedPlayerBackdrop) playerBackdrop(preferences.appearance, artwork, Modifier.matchParentSize())
@@ -207,7 +202,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
         val browsingPage = destination.kind !in nativeUtilityDestinations && !listeningPage
         val railVisible = wide && browsingPage
         val contentMaxWidth = nativePageContentMaxWidth(destination.kind)
-        val pageKey = if (destination.kind == "search") "${destination.providerId}:${destination.profileId}:search:${destination.searchKind}" else "${destination.providerId}:${destination.profileId}:${destination.pluginId}:${destination.kind}:${destination.id}:${destination.tab}"
+        val pageKey = if (destination.kind == "search") "${destination.providerId}:${destination.profileId}:search:${destination.searchKind}" else "${destination.providerId}:${destination.profileId}:${destination.kind}:${destination.id}:${destination.tab}"
         LaunchedEffect(pageKey) {
             savedPages.remove(pageKey)
             savedPages += pageKey
@@ -268,7 +263,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                             model.openPlayer()
                         }, sharedArtwork = sharedArtwork, movingCover = movingCover,
                             contentModifier = playerBarContentModifier)
-                        if (!wide) ShortNavigationBar(modifier = Modifier.pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
+                        if (!wide) ShortNavigationBar(containerColor = colors.surface) { roots.forEach { (kind, label) ->
                             ShortNavigationBarItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
                                 icon = { NavIcon(kind, label, selectedRoot == kind) }, label = { Text(label) }, modifier = Modifier.testTag("nav-$kind"))
                         } }
@@ -277,7 +272,7 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
             },
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).then(if (!playingPage && destination.kind != "search" && destination.kind !in nativeBrowsingRoots) Modifier.nestedScroll(topBarScroll.nestedScrollConnection) else Modifier)) {
-                if (railVisible) NavigationRail(Modifier.fillMaxHeight().pluginRegion(model, "sidebar"), containerColor = pluginRegionColor(model, "sidebar", colors.surface)) { roots.forEach { (kind, label) ->
+                if (railVisible) NavigationRail(Modifier.fillMaxHeight(), containerColor = colors.surface) { roots.forEach { (kind, label) ->
                     NavigationRailItem(selected = selectedRoot == kind, onClick = { model.selectRoot(kind) },
                         icon = { NavIcon(kind, label, selectedRoot == kind) }, label = { Text(label) }, modifier = Modifier.weight(1f, fill = false).testTag("nav-$kind"))
                 } }
@@ -291,17 +286,14 @@ private fun NativeShell(model: NativeViewModel, login: (String) -> Unit, share: 
                                 "library" -> Library(model)
                                 "account" -> Account(model, login)
                                 "settings" -> Settings(model)
-                                "plugins" -> NativePluginManager(model)
                                 "comments" -> NativeComments(model, destination)
-                                "plugin-store" -> NativePluginStore(model)
-                                "plugin-page" -> NativePluginPage(model, destination)
                                 "storage-settings" -> StorageSettings(model)
                                 "statistics" -> NativeStatistics(model)
                                 "diagnostics" -> NativeDiagnostics(model)
                                 "issue-report" -> NativeIssueReport(model)
                                 "about" -> NativeAbout(model)
                                 "lyric-settings" -> NativeLyricSettings(preferences.lyrics, model::setLyrics) { model.navigate(NativeRoute("lyric-presets")) }
-                                "lyric-presets" -> NativePluginPresetSettings(model)
+                                "lyric-presets" -> NativeLyricPresets(preferences.lyricPresets, model::setLyricPresets)
                                 "appearance-settings" -> NativeAppearanceSettings(preferences.appearance, dark, model::setAppearance,
                                     { model.setAppearance(NativeAppearancePreferences()); model.setTheme("system") }, model::notify,
                                     preferences.theme, model::setTheme)
@@ -350,7 +342,7 @@ internal fun playerCoverImage(source: String): ImageRequest? {
 @Composable
 private fun pageEntrance(route: NativeRoute): Modifier {
     // Search queries, provider tabs and data refreshes are updates within the same page.
-    val page = listOf(route.kind, route.id, route.providerId, route.profileId, route.pluginId)
+    val page = listOf(route.kind, route.id, route.providerId, route.profileId)
     var shownPage by remember { mutableStateOf(page) }
     val progress = remember { Animatable(1f) }
     val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
@@ -458,7 +450,6 @@ internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Un
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (track.isOriginal) OriginalVersionBadge()
             }
-            NativePluginSongBadges(model, track)
             Text(listOf(track.artists, track.album).filter(String::isNotBlank).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -475,12 +466,9 @@ internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Un
 private fun Account(model: NativeViewModel, login: (String) -> Unit) {
     val account by model.account.collectAsStateWithLifecycle()
     val busy by model.accountBusy.collectAsStateWithLifecycle()
-    val methods by model.loginMethods.collectAsStateWithLifecycle()
     val route by model.route.collectAsStateWithLifecycle()
-    val plugins by model.plugins.state.collectAsStateWithLifecycle()
-    val supportsAccount = plugins.providers.firstOrNull { it.text("providerId") == route.providerId }
-        ?.optJSONObject("capabilities")?.optBoolean("account", true) != false
-    LaunchedEffect(route.providerId, route.profileId) { model.refreshAccount(); model.loadLoginMethods() }
+    val supportsAccount = route.providerId == "qqmusic"
+    LaunchedEffect(route.providerId, route.profileId) { model.refreshAccount() }
     var confirmSignOut by remember { mutableStateOf(false) }
     var profileMenu by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("account-list"),
@@ -520,7 +508,7 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
                 if (route.providerId == "qqmusic") {
                     NativeButton(enabled = !busy && !account.loginPending, onClick = { login("qq") }) { Text(stringResource(R.string.native_qq_login)) }
                     NativeOutlinedButton(enabled = !busy && !account.loginPending, onClick = { login("wechat") }) { Text(stringResource(R.string.native_wechat_login)) }
-                } else methods.forEach { method -> NativeButton(enabled = !busy && !account.loginPending, onClick = { login(method.text("id")) }) { Text(method.text("label")) } }
+                }
             }
         }
         if (account.identity.isNotBlank() || account.entitlement != null) item { AccountMembership(account) }

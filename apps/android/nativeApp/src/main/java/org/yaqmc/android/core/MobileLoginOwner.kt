@@ -6,7 +6,7 @@ import android.util.Log
 import java.security.MessageDigest
 import org.json.JSONObject
 
-/** Contains no Activity, WebView, PluginCall or credential reference. Dies with the process. */
+/** UI-independent lease state. Contains no Activity, WebView or credential reference and dies with the process. */
 object MobileLoginOwner {
     private val handler = Handler(Looper.getMainLooper())
     private var foreground = false

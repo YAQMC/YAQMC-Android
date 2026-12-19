@@ -96,8 +96,6 @@ internal fun Settings(model: NativeViewModel) {
         }
         item {
             NativeSettingsGroup(stringResource(R.string.native_settings_maintenance)) {
-                NativeSettingRow(stringResource(R.string.native_plugins), tag = "settings-plugins") { model.navigate(NativeRoute("plugins")) }
-                NativeSettingsDivider()
                 NativeSettingRow(stringResource(R.string.native_cache_breakdown), tag = "settings-storage") { model.navigate(NativeRoute("storage-settings")) }
                 NativeSettingsDivider()
                 NativeSettingRow(stringResource(R.string.native_diag_title), tag = "settings-diagnostics") { model.navigate(NativeRoute("diagnostics")) }
@@ -114,7 +112,7 @@ internal fun Settings(model: NativeViewModel) {
         confirmButton = { NativeTextButton(onClick = { qualityDialog = false }) { Text(stringResource(R.string.native_cancel)) } })
 }
 
-/** M3 Expressive tonal container shared by settings groups, info cards and plugin panels. */
+/** M3 Expressive tonal container shared by settings groups and info cards. */
 @Composable
 internal fun NativeTonalSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.largeIncreased,
@@ -230,8 +228,6 @@ internal fun StorageSettings(model: NativeViewModel) {
                     NativeTextRow(stringResource(R.string.native_cache_metadata, details.metadataEntries))
                     NativeSettingsDivider()
                     NativeTextRow(stringResource(R.string.native_cache_lyrics, details.lyricEntries))
-                    NativeSettingsDivider()
-                    NativeTextRow(stringResource(R.string.native_plugin_cache, details.componentEntries, readableBytes(details.componentBytes)))
                 }
             }
         }

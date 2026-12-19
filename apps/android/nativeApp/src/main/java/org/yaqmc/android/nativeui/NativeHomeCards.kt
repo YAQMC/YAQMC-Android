@@ -171,7 +171,6 @@ private fun RadarTrackRow(track: Track, model: NativeViewModel, share: (Track) -
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            NativePluginSongBadges(model, track)
             Text(track.artists, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

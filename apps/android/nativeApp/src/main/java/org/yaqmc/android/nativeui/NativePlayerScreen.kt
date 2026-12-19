@@ -105,7 +105,6 @@ internal fun NowPlaying(
                     else Spacer(Modifier.size(48.dp))
                 }
             }
-            NativePluginActions(model, "lyrics")
             if (track == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.native_select_song)) }
             } else if (presetLayout) {
@@ -241,13 +240,12 @@ private fun PlayerCover(track: Track, modifier: Modifier, artworkModifier: Modif
 @UnstableApi
 @Composable
 private fun PlayerMetadata(track: Track, model: NativeViewModel, compact: Boolean = false) {
-    val available = nativeProviderAvailable(model, track.providerId)
+    val available = track.providerId == "qqmusic"
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
         Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) },
-            Modifier.pluginRegion(model, "track-title").clickable(enabled = available) { model.openTrack(track) },
-            style = pluginTextStyle(model, if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium),
+            Modifier.clickable(enabled = available) { model.openTrack(track) },
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-        NativePluginSongBadges(model, track)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             track.artistLinks.forEach { artist ->
                 Text(artist.title, Modifier.clickable(enabled = available && artist.id.isNotBlank()) {
@@ -262,7 +260,7 @@ private fun PlayerMetadata(track: Track, model: NativeViewModel, compact: Boolea
 @UnstableApi
 @Composable
 private fun PlayerSongInfo(track: Track, player: PlayerState, model: NativeViewModel) {
-    val available = nativeProviderAvailable(model, track.providerId)
+    val available = track.providerId == "qqmusic"
     val qualityBusy by model.qualityBusy.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {

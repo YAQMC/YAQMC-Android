@@ -41,7 +41,7 @@ import org.yaqmc.android.DiagnosticUploadHttpError
 import org.yaqmc.android.androidSupportDetails
 import org.yaqmc.android.androidSupportText
 
-internal data class NativeRoute(val kind: String = "home", val id: String = "", val query: String = "", val searchKind: String = "song", val playlist: String = "", val tab: String = "top", val providerId: String = "qqmusic", val profileId: String = "default", val pluginId: String = "")
+internal data class NativeRoute(val kind: String = "home", val id: String = "", val query: String = "", val searchKind: String = "song", val playlist: String = "", val tab: String = "top", val providerId: String = "qqmusic", val profileId: String = "default")
 private val NativeRoute.usesQqHome: Boolean
     get() = providerId == "qqmusic" && (kind == "home" || (kind == "search" && query.isBlank()))
 private data class NativeRootState(val route: NativeRoute, val backStack: List<NativeRoute>)
@@ -67,7 +67,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     private val uploadDiagnostics: suspend (File, String, (Int) -> Unit) -> String = AndroidDiagnosticUploader()::submit,
 ) : AndroidViewModel(application), CoreManager.Callback {
     constructor(application: Application) : this(application, NativeCore(application))
-    val plugins = NativePlugins(application, core, viewModelScope)
     private val _route = MutableStateFlow(NativeRoute())
     val route = _route.asStateFlow()
     private val _selectedRoot = MutableStateFlow("home")
@@ -155,8 +154,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     private var foregroundSync: Job? = null
     private var oauthAttempt: String? = null
     private var oauthScope: Pair<String, String>? = null
-    private val _loginMethods = MutableStateFlow<List<JSONObject>>(emptyList())
-    val loginMethods = _loginMethods.asStateFlow()
     private var accountJob: Job? = null
     private var revalidationJob: Job? = null
     private var favoriteAuthorityJob: Job? = null
@@ -172,7 +169,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         JSONObject().put("providerId", id).put("profileId", profileId)
     private fun scopedRoute(kind: String, id: String = "") = NativeRoute(kind, id, providerId = route.value.providerId, profileId = route.value.profileId)
     private fun rootKey(kind: String) = if (route.value.providerId == "qqmusic" && route.value.profileId == "default") kind else "${route.value.providerId}:${route.value.profileId}:$kind"
-    fun selectProvider(id: String) { navigate(NativeRoute("home", providerId = id), root = true) }
     fun openLibrary(kind: String) = navigate(scopedRoute(kind))
     fun openTrack(track: Track) = navigate(NativeRoute("song", track.id, providerId = track.providerId, profileId = track.profileId))
     fun openPlayer() = navigate(NativeRoute("player", providerId = player.value.current?.providerId ?: route.value.providerId, profileId = player.value.current?.profileId ?: route.value.profileId))
@@ -192,13 +188,11 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         viewModelScope.launch {
             player.map { it.current?.let { track -> Triple(track.providerId, track.profileId, track.id) } }.distinctUntilChanged().collectLatest { key ->
                 _lyrics.value = Lyrics()
-                plugins.present(null)
                 try {
                     if (key != null) {
                     val document = core.invoke("provider_lyrics", provider(key.first, key.second).put("id", key.third)) as? JSONObject
                     if (document != null) {
                         _lyrics.value = withContext(Dispatchers.Default) { NativeModels.lyrics(document) }
-                        plugins.present(document)
                     }
                     }
                 } catch (error: CancellationException) { throw error }
@@ -212,7 +206,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         if (observing) return
         observing = true
         CoreManager.addCallback(this)
-        plugins.refresh()
         // Events can be missed or their pending refresh cancelled while stopped.
         if (route.value.kind == "statistics") loadStatistics(quiet = true)
         foregroundSync = viewModelScope.launch {
@@ -242,7 +235,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     override fun onCleared() {
         stopObserving()
         discardDiagnosticUpload()
-        plugins.close()
         snapshots.close()
         super.onCleared()
     }
@@ -250,7 +242,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     override fun onCoreResponse(id: Long, json: String) = Unit
     override fun onCoreEvent(sequence: Long, channel: String, json: String) {
         when (channel) {
-            "plugin://changed", "plugin://update-progress" -> plugins.refresh()
             "player://snapshot" -> snapshots.trySend(json)
             "api://event" -> viewModelScope.launch {
                 runCatching { JSONObject(json) }.getOrNull()?.let { event ->
@@ -349,24 +340,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     }
 
     fun back(): Boolean {
-        val parentKind = when (_route.value.kind) {
-            "plugins" -> "settings"
-            "plugin-store" -> "plugins"
-            "plugin-page" -> "library"
-            else -> null
-        }
-        val previous = if (parentKind == null) {
-            backStack.removeLastOrNull() ?: return false
-        } else {
-            val parentIndex = backStack.indexOfLast { it.kind == parentKind }
-            if (parentIndex >= 0) {
-                backStack[parentIndex].also { backStack.subList(parentIndex, backStack.size).clear() }
-            } else {
-                if (parentKind == "library") backStack.clear()
-                else backStack.removeAll { it.kind in setOf("plugins", "plugin-store", "plugin-page") }
-                scopedRoute(parentKind)
-            }
-        }
+        val previous = backStack.removeLastOrNull() ?: return false
         cancelPlaybackPreparation()
         _route.value = previous
         selectedRoot(previous.kind).takeIf { it in nativeRootDestinations }?.let { _selectedRoot.value = it }
@@ -859,10 +833,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
 
     suspend fun refreshAccount() {
         val scope = route.value.providerId to route.value.profileId
-        val capabilities = plugins.state.value.providers.firstOrNull { it.text("providerId") == scope.first }?.optJSONObject("capabilities")
-        val value = if (capabilities?.has("account") == true && !capabilities.optBoolean("account")) {
-            JSONObject().put("state", "guest").put("providerId", scope.first).put("profileId", scope.second).put("capabilities", JSONObject())
-        } else core.objectResult("provider_account_snapshot", provider(scope.first, scope.second))
+        val value = core.objectResult("provider_account_snapshot", provider(scope.first, scope.second))
         if (scope != (route.value.providerId to route.value.profileId)) return
         val next = AccountUi.parse(value)
         val previous = _account.value
@@ -923,12 +894,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
 
     fun startLogin(method: String, smallestWidth: Int, oauth: (JSONObject) -> Unit, mobile: (String) -> Unit) = accountAction {
         val scope = route.value.providerId to route.value.profileId
-        if (_loginMethods.value.firstOrNull { it.text("id") == method }?.text("flow") == "qr" && route.value.providerId != "qqmusic") {
-            val snapshot = core.objectResult("provider_auth_start", provider(scope.first, scope.second).put("mobile", false), host = true)
-            MobileLoginOwner.adopt(snapshot, scope.first)
-            refreshAccount()
-            return@accountAction
-        }
         if (route.value.providerId == "qqmusic" && MobileLoginPolicy.shouldUseQqMusicApp(smallestWidth, "qqmusic", method)) {
             var snapshot = core.objectResult("provider_account_snapshot", provider())
             if (snapshot.text("state") !in MobileLoginLeaseRegistryStates) snapshot = core.objectResult("provider_auth_start", provider().put("mobile", true), host = true)
@@ -957,13 +922,6 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         refreshAccount()
         pageCache.clear()
         load(refresh = true)
-    }
-
-    fun loadLoginMethods() = action {
-        val scope = route.value.providerId to route.value.profileId
-        _loginMethods.value = emptyList()
-        val methods = (core.invoke("provider_account_login_methods", provider(scope.first, scope.second)) as? JSONArray).objects()
-        if (scope == (route.value.providerId to route.value.profileId)) _loginMethods.value = methods
     }
 
     fun cancelLogin() = accountAction {

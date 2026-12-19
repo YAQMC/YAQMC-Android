@@ -10,8 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.Lifecycle
-import kotlinx.coroutines.flow.collect
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -37,9 +35,6 @@ class NativeActivity : ComponentActivity() {
         model.finishOAuth(if (it.resultCode == Activity.RESULT_OK) it.data?.dataString else null,
             if (it.resultCode == Activity.RESULT_OK) it.data?.getStringExtra(OAuthActivity.EXTRA_BROWSER_SESSION_COOKIES) else null)
     }
-    private val pluginFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        model.plugins.nativeFiles.picked(it)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,14 +51,6 @@ class NativeActivity : ComponentActivity() {
             return
         }
         deepLinks.accept(intent)
-        lifecycleScope.launch {
-            model.plugins.state.collect {
-                model.plugins.nativeFiles.openPicker = { pickerIntent ->
-                    check(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { "files.picker-unavailable" }
-                    pluginFiles.launch(pickerIntent)
-                }
-            }
-        }
         links = DeepLinkInbox.subscribe { target ->
             lifecycleScope.launch {
                 model.navigate(NativeRoute("song", target.entityId, providerId = target.providerId, profileId = target.profileId))
@@ -100,10 +87,6 @@ class NativeActivity : ComponentActivity() {
     override fun onStop() { if (!startupFailed) model.stopObserving(); super.onStop() }
     override fun onDestroy() { shareJob?.cancel(); links?.close(); super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (!startupFailed) deepLinks.accept(intent) }
-    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        (!startupFailed && model.plugins.key(event)) || super.onKeyDown(keyCode, event)
-    override fun onKeyShortcut(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        (!startupFailed && model.plugins.key(event)) || super.onKeyShortcut(keyCode, event)
 
     private fun login(method: String) {
         model.startLogin(method, resources.configuration.smallestScreenWidthDp,
@@ -134,8 +117,7 @@ class NativeActivity : ComponentActivity() {
     private fun share(track: Track, kind: SongShareKind) {
         if (shareJob?.isActive == true) return
         shareJob = model.action {
-            val providers = model.plugins.state.value.providers.filter { it.optBoolean("available") }.map { it.text("providerId") }.toSet() + "qqmusic"
-            val payload = NativeSongShare.resolve(track, kind, model.core, providers)
+            val payload = NativeSongShare.resolve(track, kind, model.core)
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TITLE, payload.title)

@@ -341,9 +341,5 @@ class PlaybackService : MediaSessionService() {
         fun cancelPreparedRendererPlayback() {
             mainHandler.post { active?.cancelPreparedPlayback() }
         }
-
-        fun noteRendererPause() {
-            mainHandler.post { active?.noteUserPause() }
-        }
     }
 }

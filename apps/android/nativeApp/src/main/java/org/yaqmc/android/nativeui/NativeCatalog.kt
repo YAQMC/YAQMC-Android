@@ -55,10 +55,7 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
     val catalogActionsEnabled = state.loaded
     val accountPage = route.kind in setOf("favorites", "recent", "account-playlists", "account-playlist")
     val page = if (accountPage && !account.authenticated) CatalogPage(titleFor(route.kind)) else state.page
-    val contributions by model.plugins.contributions.collectAsStateWithLifecycle()
-    val pluginState by model.plugins.state.collectAsStateWithLifecycle()
-    val supportsMv = pluginState.providers.firstOrNull { it.text("providerId") == route.providerId }
-        ?.optJSONObject("capabilities")?.optBoolean("musicVideos") == true
+    val supportsMv = route.providerId == "qqmusic"
     val visibleTabs = page.tabs.filter { it.id != "mv" || supportsMv }
     val searchKinds = listOf("song", "artist", "album", "playlist") + if (supportsMv) listOf("mv") else emptyList()
     val activeTab = when (route.kind) {
@@ -66,11 +63,7 @@ internal fun Catalog(model: NativeViewModel, route: NativeRoute, share: (Track) 
         "artist" -> route.tab
         else -> ""
     }
-    val homeLayout = contributions.optJSONObject("homeLayout")
-    val homeHidden = homeLayout?.optJSONArray("hidden")?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
-    val homeOrder = homeLayout?.optJSONArray("order")?.let { array -> (0 until array.length()).map { array.optString(it) } }.orEmpty()
-    val sections = page.sections.filter { (it.tab == activeTab || it.tab.isBlank()) && (route.kind != "home" || it.layoutKey !in homeHidden) }
-        .let { visible -> if (route.kind == "home" && homeOrder.isNotEmpty()) visible.sortedBy { homeOrder.indexOf(it.layoutKey).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE } else visible }
+    val sections = page.sections.filter { it.tab == activeTab || it.tab.isBlank() }
     val subtitle = page.subtitle.resolve()
     val list = key(route, activeTab) { rememberLazyListState() }
     LaunchedEffect(state.loading, state.error) { if (!state.loading) reportDrawn() }

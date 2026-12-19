@@ -61,34 +61,6 @@ class NativeExperienceUiTest {
         assertEquals(7, request.getJSONArray("tracks").length())
     }
 
-    @Test fun pluginBackReturnsToTheOwningPage() {
-        install()
-        compose.onNodeWithTag("nav-account").performClick()
-        compose.onNodeWithTag("open-settings").performClick()
-        compose.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("settings-plugins"))
-        compose.onNodeWithTag("settings-plugins").performClick()
-        compose.onNodeWithText("查找插件").performClick()
-        compose.onNodeWithTag("plugin-store").assertIsDisplayed()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("plugins-list").assertIsDisplayed()
-
-        compose.onNodeWithText("查找插件").performClick()
-        val store = compose.onNodeWithTag("plugin-store")
-        store.performScrollToNode(hasText("fixtures/example"))
-        compose.onNodeWithText("fixtures/example").performClick()
-        store.performScrollToNode(hasText("example.yaqmc-plugin"))
-        compose.onNodeWithText("example.yaqmc-plugin").performClick()
-        compose.onNodeWithTag("plugins-list").assertIsDisplayed()
-        compose.waitUntil(5000) { core.calls.any { it.first == "plugin_update_prepare" } }
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("settings-list").assertIsDisplayed()
-
-        compose.runOnIdle { model.navigate(NativeRoute("plugin-page", id = "fixture", pluginId = "fixture")) }
-        compose.onNodeWithTag("plugin-page").assertIsDisplayed()
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithTag("library-list").assertIsDisplayed()
-    }
-
     @Test fun searchAndLibraryRestoreTheirOwnDestinationAndScrollWithoutReloading() {
         install()
         compose.onNodeWithTag("search-entry").performClick()
@@ -275,8 +247,6 @@ class NativeExperienceUiTest {
                     .put("recommendedSonglists", JSONArray().put(playlist("p1", "通勤路上的旋律")).put(playlist("p2", "安静听一会儿")))
                 "provider_account_snapshot" -> JSONObject("""{"state":"authenticated","revision":1,"profile":{"nickname":"音乐爱好者"},"capabilities":{"playlistRead":true,"favoriteRead":true,"favoriteWrite":true},"entitlement":{"tier":"super-vip","membership":"active"}}""")
                 "provider_search" -> JSONObject().put("items", JSONArray((0..59).map(::song))).put("hasMore", false)
-                "plugin_store_search" -> JSONObject("""{"items":[{"fullName":"fixtures/example","owner":"fixtures","repo":"example"}]}""")
-                "plugin_store_releases" -> JSONObject("""{"owner":"fixtures","repo":"example","releases":[{"id":1,"tagName":"v1","assets":[{"id":2,"name":"example.yaqmc-plugin"}]}]}""")
                 "provider_favorite_songs" -> {
                     val more = !params.isNull("cursor")
                     if (more) { favoriteGate?.await(); if (failFavoritePage) throw CoreFailure("timeout", "") }

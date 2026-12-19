@@ -134,7 +134,7 @@ internal fun MiniPlayer(
             swipeOffset.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
         }
     }
-    Surface(Modifier.pluginRegion(model, "player-bar"), color = pluginRegionColor(model, "player-bar", MaterialTheme.colorScheme.surface), tonalElevation = 3.dp) {
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(contentModifier) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).pointerInput(current.key) {
@@ -227,7 +227,6 @@ internal fun MiniPlayer(
                     Transport(NativeIcons.ListMusic, stringResource(R.string.native_queue)) { model.openQueue() }
                     TrackMenu(current, model, share, playbackOptions = true)
                 }
-                NativePluginActions(model, "playerBar")
                 if (player.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 else LinearWavyProgressIndicator(progress = { (player.position.toFloat() / player.duration.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             }
@@ -251,7 +250,7 @@ private fun MiniPlayerTrack(
         Artwork(playerCoverImage(track.artwork), artworkModifier.size(44.dp).then(if (active) Modifier.testTag("mini-player-artwork") else Modifier),
             movingCover = if (active) movingCover else null)
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, style = pluginTextStyle(model, MaterialTheme.typography.bodyLarge), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title.ifBlank { stringResource(R.string.native_unknown_song) }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artists, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (player != null) PlaybackStatus(player, compact = true)
         }
@@ -339,10 +338,8 @@ internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> U
     val queueBusy by model.queueBusy.collectAsStateWithLifecycle()
     val qualityBusy by model.qualityBusy.collectAsStateWithLifecycle()
     val favorite = favorites[track.key] ?: track.favorite
-    val plugins by model.plugins.state.collectAsStateWithLifecycle()
-    val contributions by model.plugins.contributions.collectAsStateWithLifecycle()
-    val available = track.providerId == "qqmusic" || plugins.providers.any { it.text("providerId") == track.providerId && it.optBoolean("available") }
-    val supportsAccount = plugins.providers.firstOrNull { it.text("providerId") == track.providerId }?.optJSONObject("capabilities")?.optBoolean("account", true) != false
+    val available = track.providerId == "qqmusic"
+    val supportsAccount = available
     val isCurrent = queueEntry != null && queueEntry.id == player.currentEntry?.id
     Box {
         NativeIconButton(onClick = { menu = true }, size = NativeIconButtonSize.Small,
@@ -382,16 +379,13 @@ internal fun TrackMenu(track: Track, model: NativeViewModel, share: (Track) -> U
             add(stringResource(R.string.native_add_playlist), enabled = !account.authenticated || account.canWrite(track), icon = NativeIcons.CirclePlus) { model.openPicker(track) }
         }
         add(stringResource(R.string.native_song_details), enabled = available, icon = NativeIcons.Info) { model.openTrack(track) }
-        if (plugins.providers.any { it.text("providerId") == track.providerId && it.optBoolean("available") && it.optJSONObject("capabilities")?.optBoolean("comments") == true }) {
+        if (available) {
             add(stringResource(R.string.native_comments), icon = NativeIcons.Send) {
                 model.navigate(NativeRoute("comments", track.json.optJSONObject("provider")?.text("trackId")?.takeIf(String::isNotBlank) ?: track.id,
                     query = track.title, providerId = track.providerId, profileId = track.profileId))
             }
         }
         add(stringResource(R.string.native_share), enabled = available, icon = NativeIcons.Share2) { share(track) }
-        contributions.optJSONArray("track").objects().forEach { action ->
-            add(action.text("label"), icon = NativeIcons.Extension) { model.plugins.action(action.text("pluginId"), JSONObject().put("id", action.text("id")).put("slot", "track")) }
-        }
         if (queueEntry != null && !isCurrent) {
             add(stringResource(R.string.native_remove_queue), enabled = player.authoritative && !queueBusy, icon = NativeIcons.Trash2) { model.removeQueueEntry(queueEntry.id) }
         }
@@ -474,7 +468,7 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit, modifier: Mod
         if (draggedId != null && (busy || draggedId !in player.upcomingIds)) finishDrag(false)
     }
     Column(modifier.fillMaxSize()) {
-    LazyColumn(Modifier.weight(1f).fillMaxWidth().pluginRegion(model, "queue").testTag("queue-list"), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("queue-list"), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         player.currentEntry?.let { entry ->
             item("current") {
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)) {
@@ -529,7 +523,7 @@ internal fun Queue(model: NativeViewModel, share: (Track) -> Unit, modifier: Mod
 @Composable
 private fun QueueRow(entry: QueueItem, model: NativeViewModel, share: (Track) -> Unit, current: Boolean) {
     val track = entry.track
-    val available = nativeProviderAvailable(model, track.providerId)
+    val available = track.providerId == "qqmusic"
     Row(Modifier.fillMaxWidth().testTag("queue-row-${entry.id}").clickable(enabled = available,
         onClickLabel = if (current) null else stringResource(R.string.native_play_track, track.title)) {
         if (current) model.openPlayer() else model.playQueueEntry(entry.id)
@@ -559,11 +553,8 @@ internal fun PresetNowPlaying(model: NativeViewModel, share: (Track) -> Unit) {
     val pending by model.pendingFavorites.collectAsStateWithLifecycle()
     val track = player.current
     val preferences by model.preferences.collectAsStateWithLifecycle()
-    val pluginState by model.plugins.state.collectAsStateWithLifecycle()
-    val pluginScene = pluginState.resources.optJSONArray("scenes").objects().firstOrNull { pluginSceneId(it) == preferences.lyricPresets.selectedId }
-    if (pluginScene != null) { NativePluginScene(model, pluginScene, Modifier.fillMaxSize()); return }
     val preset = preferences.lyricPresets.current()
-    val available = track?.let { nativeProviderAvailable(model, it.providerId) } ?: false
+    val available = track?.providerId == "qqmusic"
     val lyricClock = rememberLyricClock(player)
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     if (track == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.native_select_song)) }; return }

@@ -264,7 +264,7 @@ internal fun NativeLyricPresetPreview(
 }
 
 @Composable
-internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: (NativeLyricPresetPreferences) -> Unit, pluginOptions: @Composable () -> Unit = {}) {
+internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: (NativeLyricPresetPreferences) -> Unit) {
     val active = settings.current()
     var edits by remember(active) { mutableStateOf(NativeLyricPresetEditHistory(active)) }
     val draft = edits.current
@@ -280,7 +280,6 @@ internal fun NativeLyricPresets(settings: NativeLyricPresetPreferences, change: 
         Modifier.fillMaxSize().testTag("lyric-presets"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { pluginOptions() }
         item {
             NativeSettingsGroup(stringResource(R.string.native_preset_select)) {
                 NativeSettingsBlock {
