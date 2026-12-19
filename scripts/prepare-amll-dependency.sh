@@ -22,7 +22,7 @@ if [[ "$actual" != "$AMLL_ANDROID_COMMIT" ]]; then
 fi
 
 if [[ -f "$checkout/gradlew" ]]; then
-  bash "$checkout/gradlew" --no-daemon :amll:publishReleasePublicationToMavenLocal
+  bash "$checkout/gradlew" --no-daemon -p "$checkout" :amll:publishReleasePublicationToMavenLocal
 else
   echo 'AMLL Android Gradle wrapper is missing' >&2
   exit 1

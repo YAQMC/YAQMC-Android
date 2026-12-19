@@ -23,6 +23,8 @@ jobs:
         with:
           toolchain: '1.88.0'
           components: rustfmt, clippy
+      - name: Install host build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
       - name: Repository checks
         run: bash scripts/repository-check.sh checkRepository
       - run: cargo fmt --all -- --check
