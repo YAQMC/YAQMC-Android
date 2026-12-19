@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param([Parameter(Mandatory = $true)][string]$Destination)
 
-# This helper creates a new identity for an independent app. Existing
-# YAQMC-Android releases must continue to use their current signing key.
+# This helper creates a new signing identity. Rotating the release key requires
+# a one-time uninstall of existing installs unless the application ID changes.
 $ErrorActionPreference = 'Stop'
 $destinationPath = [IO.Path]::GetFullPath($Destination)
 $repositoryPath = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
@@ -43,8 +43,7 @@ try {
   $instructions = @'
 Android signing material for a new app identity — PRIVATE
 
-This is a newly generated signing identity for an independent app.
-Existing YAQMC-Android releases must continue to use their current signing key.
+This is a newly generated signing identity. Rotating the release key requires a one-time uninstall of existing installs unless the application ID changes.
 The current project release workflow is documented in docs/development.md.
 Keep the ANDROID_RELEASE_*.txt files private; do not commit or publish them.
 

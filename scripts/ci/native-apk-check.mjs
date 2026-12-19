@@ -3,10 +3,10 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const BUILD_TOOLS_VERSION = '36.0.0';
-const PACKAGE_NAME = 'top.ltzu.yaqmc';
-// Public certificate identity of the existing personal release, not key material.
+const PACKAGE_NAME = 'org.yaqmc.android';
+// Public certificate identity of the YAQMC release, not key material.
 export const RELEASE_CERTIFICATE_SHA256 =
-  '2ca3123c8223156ed5e40de5c90299a43a354a8ca0ef1ce75a029e68e345097b';
+  '20a80c3943d7108c2f5be3dfa055a3ca30dabb4676cf07aec2a7345a8e81fda5';
 const CORE_ENTRY = 'lib/arm64-v8a/libyaqmc_core.so';
 const ALLOWED_VARIANTS = new Set(['release', 'debug', 'benchmark']);
 
@@ -111,7 +111,7 @@ export function verifyNativeApk({
   ]);
   const certificateSha256 = parseNativeApkSigner(signature);
   if (variant === 'release' && certificateSha256 !== RELEASE_CERTIFICATE_SHA256) {
-    throw new Error('Release APK signer does not match the existing installation');
+    throw new Error('Release APK signer does not match the configured YAQMC release certificate');
   }
   return { ...identity, certificateSha256 };
 }

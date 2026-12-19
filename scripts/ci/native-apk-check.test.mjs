@@ -10,7 +10,7 @@ import {
 } from './native-apk-check.mjs';
 
 const version = { versionName: '0.1.1', versionCode: 1_019_000 };
-const packageLine = "package: name='top.ltzu.yaqmc' versionCode='1019000' versionName='0.1.1'";
+const packageLine = "package: name='org.yaqmc.android' versionCode='1019000' versionName='0.1.1'";
 const badging = packageLine + "\nsdkVersion:'26'\nnative-code: 'arm64-v8a'\n";
 const files = [
   'AndroidManifest.xml',
@@ -24,7 +24,7 @@ const signature = 'Verifies\nSigner #1 certificate SHA-256 digest: ' + certifica
 test('accepts only a correctly identified native APK with the packaged ARM64 Core', () => {
   const identity = assertNativeApkContents({ badging, files, variant: 'release', version });
   assert.deepEqual(identity, {
-    packageName: 'top.ltzu.yaqmc',
+    packageName: 'org.yaqmc.android',
     versionCode: 1_019_000,
     versionName: '0.1.1',
   });
@@ -32,8 +32,8 @@ test('accepts only a correctly identified native APK with the packaged ARM64 Cor
 
 test('rejects a wrong package, version, or build variant', () => {
   for (const invalid of [
-    { badging: badging.replace('top.ltzu.yaqmc', 'top.ltzu.yaqmc.nativeui') },
-    { badging: badging.replace('top.ltzu.yaqmc', 'org.yaqmc.android') },
+    { badging: badging.replace('org.yaqmc.android', 'org.yaqmc.android.nativeui') },
+    { badging: badging.replace('org.yaqmc.android', 'top.ltzu.yaqmc') },
     { badging: badging.replace('1019000', '1') },
     { badging: badging.replace("versionName='0.1.1'", "versionName='0.1.1-debug'") },
     { badging: 'garbled' },
@@ -152,7 +152,7 @@ test('debug builds keep the release package with a distinct version label', () =
     variant: 'debug',
     version,
   });
-  assert.equal(identity.packageName, 'top.ltzu.yaqmc');
+  assert.equal(identity.packageName, 'org.yaqmc.android');
   assert.throws(
     () => assertNativeApkContents({ badging: debugBadging, files, variant: 'release', version }),
     /version/i,
@@ -161,7 +161,7 @@ test('debug builds keep the release package with a distinct version label', () =
 
 test('benchmark builds use a separate comparison identity', () => {
   const benchmarkBadging = badging
-    .replace("name='top.ltzu.yaqmc'", "name='top.ltzu.yaqmc.benchmark'")
+    .replace("name='org.yaqmc.android'", "name='org.yaqmc.android.benchmark'")
     .replace("versionName='0.1.1'", "versionName='0.1.1-native-benchmark'");
   assertNativeApkContents({ badging: benchmarkBadging, files, variant: 'benchmark', version });
   assert.throws(
@@ -192,6 +192,6 @@ test('release export rejects a valid signature from a different key', () => {
           };
         },
       }),
-    /does not match the existing installation/,
+    /does not match the configured YAQMC release certificate/,
   );
 });

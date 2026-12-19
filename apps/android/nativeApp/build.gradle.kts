@@ -67,7 +67,7 @@ android {
   compileSdkMinor = 1
   ndkVersion = "28.2.13676358"
   defaultConfig {
-    applicationId = "top.ltzu.yaqmc"
+    applicationId = "org.yaqmc.android"
     minSdk = 26
     targetSdk = 36
     versionCode = appVersionCode
@@ -164,14 +164,14 @@ tasks.matching { it.name == "validateSigningRelease" }.configureEach {
   doFirst {
     val signing = android.signingConfigs.getByName("release")
     val store = signing.storeFile
-      ?: error("Configure the existing key in keystore.properties before building release")
+      ?: error("Configure the release key in keystore.properties before building release")
     val keyStore = KeyStore.getInstance(store, signing.storePassword?.toCharArray())
     val certificate =
       keyStore.getCertificate(signing.keyAlias) ?: error("Release signing certificate is missing")
     val sha256 = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
       .joinToString("") { "%02x".format(it) }
-    require(sha256 == "2ca3123c8223156ed5e40de5c90299a43a354a8ca0ef1ce75a029e68e345097b") {
-      "Release signing key does not match the existing YAQMC installation"
+    require(sha256 == "20a80c3943d7108c2f5be3dfa055a3ca30dabb4676cf07aec2a7345a8e81fda5") {
+      "Release signing key does not match the configured YAQMC release certificate"
     }
   }
 }
