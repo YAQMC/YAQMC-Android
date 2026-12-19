@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag (must match v<package.json version>)
+        description: Existing release tag (must match v<version.properties version>)
         required: true
         type: string
 
@@ -26,10 +26,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 26.7.0
-          cache: npm
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -44,16 +40,16 @@ jobs:
           targets: aarch64-linux-android
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
-      - run: npm ci
       - name: Prepare pinned AMLL Android dependency
-        run: node scripts/ci/prepare-amll-dependency.mjs
+        run: bash scripts/prepare-amll-dependency.sh
       - name: Validate release tag and version
         id: release
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          node scripts/ci/android-version.mjs --tag "$RELEASE_TAG" --format github-output >> "$GITHUB_OUTPUT"
+          bash scripts/repository-check.sh printAndroidVersion \
+            -Pyaqmc.releaseTag="$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           build_commit="$(git rev-parse HEAD)"
           echo "build_commit=$build_commit" >> "$GITHUB_OUTPUT"
           echo "YAQMC_BUILD_COMMIT=$build_commit" >> "$GITHUB_ENV"
@@ -82,7 +78,7 @@ jobs:
           ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
-        run: npm run android:build
+        run: bash scripts/build-android-native.sh
       - name: Remove decoded signing key
         if: always()
         run: rm -rf "$RUNNER_TEMP/yaqmc-release-signing"

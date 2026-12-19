@@ -13,7 +13,7 @@ YAQMC-Android 沿用 YAQMC 的 `GPL-3.0-or-later` 许可证。公开预览与正
 - 实际链接的 `qm-api-rs` 精确版本源码。目前 `qqmusic-api` 固定为 `7d0f6e18b1d1d89a06cc5964e9c057acb0926ea5`，发布时同时核对提供器 manifest 和 `Cargo.lock`。
 - 按实际 Rust / Maven 解析结果整理的依赖清单、适用许可证与声明，以及需要交付的依赖对应源码；保留精确版本、来源与构建所需修改。不能只列直接依赖，也不能以一个上游仓库链接代替应交付的源码。
 
-当前 APK 不包含 Electron 或 Capacitor。插件歌词场景包含 React、AMLL 及其实际使用的依赖，源码归档须包含 `src/main/plugin-runtime` 的共享源码、`scripts/build-plugin-runtime.mjs`、`package.json` / `package-lock.json`、对应 npm 包的首选源码、许可证与声明。`npm ci` 后可重建已提交资源；不能只交付压缩后的浏览器资源。Android 测试中的 Provider 示例属于测试材料，不打入正式 APK。
+当前 APK 不包含 Electron、Capacitor 或 TS/JS 插件运行时；工程构建、检查和发布也不依赖 Node.js 或 npm。源码归档应包含构建与检查所需的 Gradle/Cargo 配置、`apps/android/version.properties`、shell 脚本和 `tools/checks`。
 
 从最终干净提交导出项目源码，单独备齐外部依赖。GitHub 自动生成的仓库源码 ZIP 不包含 `qm-api-rs` 等外部依赖；不能单独把它作为完整对应源码交付。复用已有 Core 二进制时，也必须能确定并提供构建它的精确源码。
 
@@ -28,7 +28,7 @@ Rust 可使用 Cargo 自带的 `vendor --locked --versioned-dirs` 收集精确�
 - 应用名称、版本、versionCode、Git 标签与完整提交 SHA。
 - APK 的包名、ABI、签名证书 SHA-256、文件名与 SHA-256。
 - 每个源码 / 依赖归档的文件名、来源、精确版本或提交和 SHA-256；包含使用的许可证与构建说明。
-- `docs/release/provenance-ledger.json` 的 SHA-256、引用的来源证据，以及 `node scripts/validate-provenance-ledger.mjs --enforce` 的实际执行结果。
+- `docs/release/provenance-ledger.json` 的 SHA-256、引用的来源证据，以及 `bash scripts/repository-check.sh enforceProvenance` 的实际执行结果。
 
 发布前重新读取归档，核对其中的版本、锁文件、许可证、构建入口与清单哈希。源码应与 APK 相符，缺少应交付的源码时不发布二进制。
 
@@ -38,4 +38,4 @@ Rust 可使用 Cargo 自带的 `vendor --locked --versioned-dirs` 收集精确�
 
 包含 `@applemusic-like-lyrics/core` / `react` `0.5.2` 的历史 Web / 桌面二进制，仍需保留对应的 `AGPL-3.0-only` 声明和首选源码。该版本对应上游提交 `fd7ec2d597daa2a66a37ca5f3214d6757ec17cfa`；历史插件示例按各自锁文件与许可证处理。
 
-旧版发布工作流及 `scripts/ci/corresponding-source.mjs` 已退出，不能作为当前发布已完成源码归档的依据。历史说明可从 [Git 固定提交](https://github.com/YAQMC/YAQMC-Android/blob/b0b5acf9d91ebb5e677ee6a95b38318faa558e15/CORRESPONDING_SOURCE_POLICY.md)回查；当前流程见[开发指南](docs/development.md#版本与发布)。
+旧版发布工作流及其对应源码脚本已退出，不能作为当前发布已完成源码归档的依据。历史说明可从 [Git 固定提交](https://github.com/YAQMC/YAQMC-Android/blob/b0b5acf9d91ebb5e677ee6a95b38318faa558e15/CORRESPONDING_SOURCE_POLICY.md)回查；当前流程见[开发指南](docs/development.md#版本与发布)。

@@ -1,0 +1,770 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.file.Files
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+import java.util.regex.Pattern
+
+def repositoryRoot = projectDir.toPath().resolve("../..").normalize().toFile().canonicalFile
+def immutableRevisionPattern = Pattern.compile('^[0-9a-f]{40}$')
+def immutableSha256Pattern = Pattern.compile('^[0-9a-f]{64}$')
+def githubCommentReferencePattern = Pattern.compile(
+  '^github-comment:https://github\\.com/[^/]+/[^/]+/(?:issues|pull)/[0-9]+#issuecomment-[0-9]+$'
+)
+
+def parseAndroidVersion = { String version ->
+  def matcher = Pattern.compile(
+    '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$'
+  ).matcher(version)
+  if (!matcher.matches()) {
+    throw new GradleException(
+      "Android release version must be x.y.z, x.y.z-alpha.n, x.y.z-beta.n, or x.y.z-rc.n: ${version}"
+    )
+  }
+  int major = matcher.group(1).toInteger()
+  int minor = matcher.group(2).toInteger()
+  int patch = matcher.group(3).toInteger()
+  String channel = matcher.group(4) ?: 'stable'
+  int serial = matcher.group(5) == null ? 0 : matcher.group(5).toInteger()
+  if (major > 20 || minor > 99 || patch > 99 || serial > 999) {
+    throw new GradleException("Android release version exceeds versionCode component bounds: ${version}")
+  }
+  int stage = [alpha: 1, beta: 2, rc: 3, stable: 9][channel]
+  int versionCode = major * 100_000_000 + minor * 1_000_000 + patch * 10_000 + stage * 1_000 + serial
+  if (versionCode > 2_100_000_000) {
+    throw new GradleException("Android versionCode exceeds the supported maximum: ${versionCode}")
+  }
+  [versionName: version, versionCode: versionCode]
+}
+
+def readAndroidVersion = { File root ->
+  def versionFile = new File(root, 'apps/android/version.properties')
+  if (!versionFile.isFile()) {
+    throw new GradleException("Android version file is missing: ${versionFile.absolutePath}")
+  }
+  def properties = new Properties()
+  versionFile.withInputStream { properties.load(it) }
+  def version = properties.getProperty('version')?.trim()
+  if (!version) {
+    throw new GradleException("Android version is missing from ${versionFile.absolutePath}")
+  }
+  parseAndroidVersion(version)
+}
+
+def gitPublicFiles = { File root ->
+  def builder = new ProcessBuilder(
+    'git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'
+  ).directory(root)
+  def process = builder.start()
+  def stdout = process.inputStream.bytes
+  def stderr = process.errorStream.bytes
+  int status = process.waitFor()
+  if (status != 0) {
+    throw new GradleException("git ls-files failed: ${new String(stderr, StandardCharsets.UTF_8).trim()}")
+  }
+  def result = new LinkedHashSet<String>()
+  new String(stdout, StandardCharsets.UTF_8).split('\u0000', -1).each { value ->
+    if (value) result.add(value)
+  }
+  result
+}
+
+def collectMarkdown
+collectMarkdown = { File directory, String prefix, boolean recursive ->
+  if (!directory.isDirectory()) return []
+  def results = []
+  def entries = directory.listFiles()
+  if (entries != null) {
+    entries.sort { it.name }.each { entry ->
+      def relative = prefix ? "${prefix}/${entry.name}" : entry.name
+      if (entry.isFile() && entry.name.endsWith('.md')) {
+        results.add(relative)
+      } else if (recursive && entry.isDirectory()) {
+        results.addAll(collectMarkdown(entry, relative, true))
+      }
+    }
+  }
+  results
+}
+
+def checkPublicDocumentation = { File root ->
+  def errors = []
+  def primaryDocuments = ['README.md', 'docs/development.md']
+  def supplementaryDocuments = ['.github/PULL_REQUEST_TEMPLATE.md']
+  def publicFiles = new File(root, '.git').exists() ? gitPublicFiles(root) : null
+
+  [*primaryDocuments, 'LICENSE'].each { required ->
+    boolean exists = new File(root, required).exists()
+    if (!exists || (publicFiles != null && !publicFiles.contains(required))) {
+      errors.add("Missing required file: ${required}")
+    }
+  }
+
+  def candidates = new LinkedHashSet<String>()
+  if (publicFiles != null) {
+    publicFiles.findAll { it.endsWith('.md') }.each { candidates.add(it) }
+  } else {
+    candidates.addAll(collectMarkdown(root, '', false))
+    candidates.addAll(collectMarkdown(new File(root, 'docs'), 'docs', true))
+    candidates.addAll(collectMarkdown(new File(root, 'apps/android/docs'), 'apps/android/docs', true))
+    supplementaryDocuments.each { relative ->
+      if (new File(root, relative).exists()) candidates.add(relative)
+    }
+  }
+
+  def documents = candidates.findAll { new File(root, it).exists() }
+  def forbiddenContent = [
+    [pattern: Pattern.compile('\\[PROJECT_NAME\\]|\\$PROJECT_NAME_API_TOKEN|GPT-Read-?me\\.md', Pattern.CASE_INSENSITIVE), label: 'public placeholder'],
+    [pattern: Pattern.compile('[A-Z]:\\\\(?:Users|Downloads|Documents|YAQMC)(?:\\\\|\\b)', Pattern.CASE_INSENSITIVE), label: 'workstation-specific absolute Windows path'],
+    [pattern: Pattern.compile('/(?:home|Users)/[^/\\s)]+'), label: 'workstation-specific absolute user path'],
+    [pattern: Pattern.compile('\\bHANDOFF[_-][0-9]{4}', Pattern.CASE_INSENSITIVE), label: 'internal handoff reference'],
+  ]
+  def markdownLinkPattern = Pattern.compile('!?\\[[^\\]]*\\]\\(([^)]+)\\)')
+  def externalSchemePattern = Pattern.compile('^[a-z][a-z+.-]*:', Pattern.CASE_INSENSITIVE)
+
+  documents.each { relative ->
+    File absolute = new File(root, relative)
+    String markdown = absolute.getText('UTF-8')
+    forbiddenContent.each { rule ->
+      if (rule.pattern.matcher(markdown).find()) {
+        errors.add("${relative}: contains ${rule.label}")
+      }
+    }
+
+    def linkMatcher = markdownLinkPattern.matcher(markdown)
+    while (linkMatcher.find()) {
+      String target = linkMatcher.group(1).trim()
+      target = target.replaceFirst('^<', '').replaceFirst('>$', '')
+      target = target.split('\\s+[\'"]', 2)[0]
+      if (!target || target.startsWith('#') || externalSchemePattern.matcher(target).find()) continue
+
+      int hash = target.indexOf('#')
+      if (hash >= 0) target = target.substring(0, hash)
+      int query = target.indexOf('?')
+      if (query >= 0) target = target.substring(0, query)
+      if (!target) continue
+
+      String decoded
+      try {
+        decoded = URLDecoder.decode(target.replace('+', '%2B'), 'UTF-8')
+      } catch (IllegalArgumentException ignored) {
+        errors.add("${relative}: malformed local link ${target}")
+        continue
+      }
+
+      File resolved = new File(absolute.parentFile, decoded).canonicalFile
+      if (!resolved.exists()) {
+        errors.add("${relative}: missing local link target ${target}")
+      } else if (publicFiles != null) {
+        String linkedPath
+        try {
+          linkedPath = root.toPath().relativize(resolved.toPath()).toString().replace(File.separator, '/')
+        } catch (IllegalArgumentException ignored) {
+          linkedPath = resolved.toPath().toString().replace(File.separator, '/')
+        }
+        boolean published = publicFiles.contains(linkedPath) ||
+          (linkedPath.isEmpty() && !publicFiles.isEmpty()) ||
+          publicFiles.any { it.startsWith("${linkedPath}/") }
+        if (!published) {
+          errors.add("${relative}: local link target is not published ${target}")
+        }
+      }
+    }
+
+    if (relative == 'README.md') {
+      primaryDocuments.drop(1).each { primary ->
+        if (!markdown.contains("](${primary})")) {
+          errors.add("${relative}: missing primary document link ${primary}")
+        }
+      }
+    }
+  }
+
+  [errors: errors.collect { it.toString() }, checkedDocuments: documents.size()]
+}
+
+def isObject = { value -> value instanceof Map }
+
+def requireObject = { List errors, value, String label ->
+  boolean valid = isObject(value)
+  if (!valid) errors.add("${label} must be an object")
+  valid
+}
+
+def requireText = { List errors, value, String label ->
+  if (!(value instanceof String) || value.trim().isEmpty()) {
+    errors.add("${label} must be a non-empty string")
+  }
+}
+
+def requireCoverage = { List errors, Map ledger, String field ->
+  if (!(ledger[field] instanceof List) || ledger[field].isEmpty()) {
+    errors.add("${field} coverage must not be empty")
+    return false
+  }
+  true
+}
+
+def matches = { Pattern pattern, value ->
+  value instanceof String && pattern.matcher(value).matches()
+}
+
+def isTypedImmutableEvidenceReference = { reference ->
+  if (!(reference instanceof CharSequence)) return false
+  String text = reference.toString()
+  if (text.startsWith('git-object:') || text.startsWith('signed-commit:')) {
+    return matches(immutableRevisionPattern, text.substring(text.indexOf(':') + 1))
+  }
+  if (text.startsWith('sha256:')) {
+    return matches(immutableSha256Pattern, text.substring('sha256:'.length()))
+  }
+  matches(githubCommentReferencePattern, text)
+}
+
+def normalizedRepositoryPath = { URI url ->
+  String path = url.rawPath ?: ''
+  path = path.replaceAll('/+$', '').replaceAll('(?i)\\.git$', '')
+  path.split('/').findAll { it }
+}
+
+def isRevisionBoundSourceEvidence = { reference, Map source ->
+  String revision = source['revision'] instanceof CharSequence ? source['revision'].toString() : null
+  if (!(reference instanceof CharSequence)) return false
+  String text = reference.toString()
+  if (text == "git-object:${revision}" || text == "signed-commit:${revision}") {
+    return true
+  }
+  if (!text.startsWith('git-revision-url:')) return false
+
+  try {
+    URI sourceUrl = new URI(source['origin'].toString())
+    URI evidenceUrl = new URI(text.substring('git-revision-url:'.length()))
+    def sourceRepositoryPath = normalizedRepositoryPath(sourceUrl)
+    def evidencePath = (evidenceUrl.rawPath ?: '').split('/').findAll { it }
+
+    if (!(sourceUrl.scheme?.equalsIgnoreCase('https')) ||
+        !(evidenceUrl.scheme?.equalsIgnoreCase('https')) ||
+        sourceUrl.host == null ||
+        evidenceUrl.host == null ||
+        sourceUrl.host.toLowerCase(Locale.ROOT) != evidenceUrl.host.toLowerCase(Locale.ROOT) ||
+        sourceRepositoryPath.isEmpty()) {
+      return false
+    }
+    for (int index = 0; index < sourceRepositoryPath.size(); index++) {
+      if (index >= evidencePath.size() || evidencePath[index] != sourceRepositoryPath[index]) {
+        return false
+      }
+    }
+
+    return evidencePath.drop(sourceRepositoryPath.size()).contains(revision)
+  } catch (Exception ignored) {
+    return false
+  }
+}
+
+def collectBlockers = { Map ledger ->
+  def blockers = []
+  def sourceIds = new LinkedHashSet()
+
+  ledger['sources'].each { Map source ->
+    def sourceId = source['id']
+    sourceIds.add(sourceId)
+    if (!matches(immutableRevisionPattern, source['revision'])) {
+      blockers.add("source:${sourceId} immutable revision is missing or invalid")
+    }
+    def license = source['license']
+    if (!(license instanceof String) || license.trim().isEmpty() ||
+        license.trim().toUpperCase(Locale.ROOT) in ['NOASSERTION', 'UNKNOWN']) {
+      blockers.add("source:${sourceId} license=${license == null ? 'unknown' : license}")
+    }
+    if (!(source['mappings'] instanceof List) || source['mappings'].isEmpty()) {
+      blockers.add("source:${sourceId} has no target mapping")
+    }
+    if (source['status'] != 'verified') {
+      blockers.add("source:${sourceId} status=${source['status'] == null ? 'unknown' : source['status']}")
+    } else if (!(source['evidence'] instanceof List) ||
+        !source['evidence'].any { evidence -> isRevisionBoundSourceEvidence(evidence, source) }) {
+      blockers.add("source:${sourceId} verified status lacks revision-bound immutable evidence")
+    }
+    if (source['noticeStatus'] in ['incomplete', 'missing']) {
+      blockers.add("source:${sourceId} noticeStatus=${source['noticeStatus']}")
+    }
+    if (source['kind'] == 'proprietary-client-extraction') {
+      def authorization = source['authorization']
+      if (!isObject(authorization) ||
+          authorization['status'] != 'verified' ||
+          !isTypedImmutableEvidenceReference(authorization['evidence'])) {
+        blockers.add("source:${sourceId} proprietary-client-extraction lacks typed immutable authorization evidence")
+      }
+    }
+  }
+
+  ledger['contributors'].each { Map contributor ->
+    if (contributor['consentStatus'] != 'verified') {
+      blockers.add("contributor:${contributor['id']} consentStatus=${contributor['consentStatus'] == null ? 'unknown' : contributor['consentStatus']}")
+    } else if (!isTypedImmutableEvidenceReference(contributor['evidence'])) {
+      blockers.add("contributor:${contributor['id']} verified consent lacks typed immutable evidence")
+    }
+  }
+
+  ledger['assets'].each { Map asset ->
+    if (!sourceIds.contains(asset['sourceId'])) {
+      blockers.add("asset:${asset['id']} references an unknown sourceId=${asset['sourceId'] == null ? 'unknown' : asset['sourceId']}")
+    }
+    if (asset['status'] != 'verified') {
+      blockers.add("asset:${asset['id']} status=${asset['status'] == null ? 'unknown' : asset['status']}")
+    } else if (!isTypedImmutableEvidenceReference(asset['evidence'])) {
+      blockers.add("asset:${asset['id']} verified status lacks typed immutable evidence")
+    }
+  }
+
+  if (ledger['release']['decision'] == 'pass' && !blockers.isEmpty()) {
+    blockers.add('release declares pass despite unresolved provenance')
+  }
+  new LinkedHashSet(blockers.collect { it.toString() })
+}
+
+def validateProvenanceStructure = { Map ledger ->
+  def errors = []
+  if (!requireObject(errors, ledger, 'ledger')) return errors
+  if (ledger['schemaVersion'] != 1) errors.add('schemaVersion must equal 1')
+
+  if (requireObject(errors, ledger['audit'], 'audit')) {
+    def audit = ledger['audit']
+    if (requireObject(errors, audit['repository'], 'audit.repository')) {
+      def repository = audit['repository']
+      requireText(errors, repository['auditHead'], 'audit.repository.auditHead')
+      if (!matches(immutableRevisionPattern, repository['auditHead'])) {
+        errors.add('audit.repository.auditHead must be an immutable 40-character SHA')
+      }
+      if (requireObject(errors, repository['historicalBase'], 'audit.repository.historicalBase')) {
+        def historicalBase = repository['historicalBase']
+        requireText(errors, historicalBase['commit'], 'audit.repository.historicalBase.commit')
+        if (!matches(immutableRevisionPattern, historicalBase['commit'])) {
+          errors.add('audit.repository.historicalBase.commit must be an immutable 40-character SHA')
+        }
+      }
+    }
+    if (requireObject(errors, audit['qmApiRs'], 'audit.qmApiRs')) {
+      def qmApiRs = audit['qmApiRs']
+      requireText(errors, qmApiRs['revision'], 'audit.qmApiRs.revision')
+      if (!matches(immutableRevisionPattern, qmApiRs['revision'])) {
+        errors.add('audit.qmApiRs.revision must be an immutable 40-character SHA')
+      }
+    }
+  }
+
+  boolean sourcesPresent = requireCoverage(errors, ledger, 'sources')
+  boolean contributorsPresent = requireCoverage(errors, ledger, 'contributors')
+  boolean assetsPresent = requireCoverage(errors, ledger, 'assets')
+
+  if (sourcesPresent) {
+    def ids = new LinkedHashSet()
+    ledger['sources'].each { source ->
+      if (!requireObject(errors, source, 'source')) return
+      requireText(errors, source['id'], 'source.id')
+      def sourceId = source['id'] == null ? 'unknown' : source['id'].toString()
+      requireText(errors, source['origin'], "source:${sourceId}.origin")
+      requireText(errors, source['license'], "source:${sourceId}.license")
+      if (source['id'] instanceof String) {
+        if (ids.contains(source['id'])) errors.add("duplicate source id ${source['id']}")
+        ids.add(source['id'])
+      }
+      if (!(source['mappings'] instanceof List)) {
+        errors.add("source:${sourceId}.mappings must be an array")
+      } else {
+        source['mappings'].each { mapping ->
+          if (!requireObject(errors, mapping, "source:${sourceId}.mapping")) return
+          requireText(errors, mapping['target'], "source:${sourceId}.mapping.target")
+          requireText(errors, mapping['relation'], "source:${sourceId}.mapping.relation")
+        }
+      }
+    }
+  }
+
+  if (contributorsPresent) {
+    ledger['contributors'].each { contributor ->
+      if (!requireObject(errors, contributor, 'contributor')) return
+      requireText(errors, contributor['id'], 'contributor.id')
+      def contributorId = contributor['id'] == null ? 'unknown' : contributor['id'].toString()
+      requireText(errors, contributor['name'], "contributor:${contributorId}.name")
+      requireText(errors, contributor['consentStatus'], "contributor:${contributorId}.consentStatus")
+      requireText(errors, contributor['rightsScope'], "contributor:${contributorId}.rightsScope")
+    }
+  }
+
+  if (assetsPresent) {
+    ledger['assets'].each { asset ->
+      if (!requireObject(errors, asset, 'asset')) return
+      requireText(errors, asset['id'], 'asset.id')
+      def assetId = asset['id'] == null ? 'unknown' : asset['id'].toString()
+      requireText(errors, asset['path'], "asset:${assetId}.path")
+      requireText(errors, asset['sourceId'], "asset:${assetId}.sourceId")
+      requireText(errors, asset['status'], "asset:${assetId}.status")
+    }
+  }
+
+  if (requireObject(errors, ledger['release'], 'release')) {
+    def release = ledger['release']
+    if (!(release['decision'] in ['pass', 'block'])) {
+      errors.add('release.decision must equal pass or block')
+    }
+    if (!(release['blockers'] instanceof List)) errors.add('release.blockers must be an array')
+  }
+
+  errors.collect { it.toString() }
+}
+
+def validateProvenanceLedger = { File ledgerFile, boolean enforce ->
+  String text
+  try {
+    text = ledgerFile.getText('UTF-8')
+  } catch (Exception error) {
+    throw new GradleException("cannot read ledger ${ledgerFile.absolutePath}: ${error.message}")
+  }
+  def ledger
+  try {
+    ledger = new JsonSlurper().parseText(text)
+  } catch (Exception error) {
+    throw new GradleException("ledger is not valid JSON: ${error.message}")
+  }
+
+  def structuralErrors = validateProvenanceStructure(ledger)
+  if (!structuralErrors.isEmpty()) {
+    System.err.println("Ledger schema invalid (${structuralErrors.size()}):")
+    structuralErrors.each { System.err.println("- ${it}") }
+    throw new GradleException("Ledger schema invalid")
+  }
+
+  def blockers = new LinkedHashSet()
+  blockers.addAll(collectBlockers(ledger))
+  ledger['release']['blockers'].each { blocker ->
+    blockers.add(blocker == null ? 'null' : blocker.toString())
+  }
+
+  boolean blocked = !blockers.isEmpty() || ledger['release']['decision'] != 'pass'
+  println "PROVENANCE STATUS: ${blocked ? 'BLOCKED' : 'PASS'}"
+  println "release decision: ${ledger['release']['decision']}"
+  println "ledger: ${ledgerFile.absolutePath}"
+  if (!blockers.isEmpty()) {
+    println "blockers (${blockers.size()}):"
+    blockers.each { println "- ${it}" }
+  }
+  if (enforce && blocked) {
+    throw new GradleException('Provenance enforcement failed: unresolved copyright, source, or release evidence remains.')
+  }
+}
+
+def collectGithubYaml = { File root ->
+  def githubRoot = new File(root, '.github')
+  def results = []
+  def walk
+  walk = { File directory ->
+    def entries = directory.listFiles()
+    if (entries == null) return
+    entries.sort { it.name }.each { entry ->
+      if (entry.isDirectory()) walk(entry)
+      else if (entry.name ==~ /(?i).*\.ya?ml$/) results.add(entry)
+    }
+  }
+  if (githubRoot.isDirectory()) walk(githubRoot)
+  results
+}
+
+def checkActionPins = { File root ->
+  def usesPattern = Pattern.compile('(?m)\\buses:\\s*([^\\s#]+)')
+  def externalReferences = []
+  collectGithubYaml(root).each { File file ->
+    String source = file.getText('UTF-8')
+    def matcher = usesPattern.matcher(source)
+    while (matcher.find()) {
+      String reference = matcher.group(1)
+      if (reference.startsWith('./')) continue
+      String relative = root.toPath().relativize(file.toPath()).toString().replace(File.separator, '/')
+      externalReferences.add([file: relative, reference: reference])
+      if (!(reference ==~ /^[^@]+@[0-9a-f]{40}$/)) {
+        throw new GradleException("${relative} contains mutable action ${reference}")
+      }
+    }
+  }
+  if (externalReferences.isEmpty()) {
+    throw new GradleException('No external GitHub Actions references were found')
+  }
+
+  File dependabot = new File(root, '.github/dependabot.yml')
+  if (!dependabot.isFile()) throw new GradleException('Missing .github/dependabot.yml')
+  String source = dependabot.getText('UTF-8')
+  if (!Pattern.compile('package-ecosystem:\\s*github-actions').matcher(source).find()) {
+    throw new GradleException('Dependabot must track github-actions')
+  }
+  if (!Pattern.compile('interval:\\s*weekly').matcher(source).find()) {
+    throw new GradleException('Dependabot github-actions schedule must be weekly')
+  }
+
+  println "GitHub Actions pin check passed (${externalReferences.size()} references)"
+}
+
+def resolveRustlsVerifierMaven = { File root ->
+  String configured = System.getenv('YAQMC_RUSTLS_VERIFIER_MAVEN_DIR')?.trim()
+  if (configured) return new File(configured).canonicalPath
+
+  def process = new ProcessBuilder('cargo', 'metadata', '--format-version', '1', '--locked')
+    .directory(root)
+    .redirectError(ProcessBuilder.Redirect.INHERIT)
+    .start()
+  String metadataText = process.inputStream.getText('UTF-8')
+  if (process.waitFor() != 0) {
+    throw new GradleException('cargo metadata failed while locating the Android TLS verifier')
+  }
+  def metadata = new JsonSlurper().parseText(metadataText)
+  def verifier = metadata['packages'].find { it['name'] == 'rustls-platform-verifier-android' }
+  if (!verifier || !verifier['manifest_path']) {
+    throw new GradleException('rustls-platform-verifier-android is missing from Cargo metadata')
+  }
+  File repository = new File(verifier['manifest_path'].toString()).parentFile.toPath().resolve('maven').toFile()
+  if (!repository.isDirectory()) {
+    throw new GradleException("rustls Android Maven repository is missing: ${repository.absolutePath}")
+  }
+  repository.canonicalPath
+}
+
+tasks.register('printAndroidVersion') {
+  group = 'verification'
+  description = 'Validates apps/android/version.properties and prints GitHub output values.'
+  doLast {
+    def resolved = readAndroidVersion(repositoryRoot)
+    String releaseTag = providers.gradleProperty('yaqmc.releaseTag').orNull
+    if (releaseTag != null && releaseTag != "v${resolved.versionName}") {
+      throw new GradleException(
+        "release tag ${releaseTag} does not match canonical version v${resolved.versionName}"
+      )
+    }
+    println "version_name=${resolved.versionName}"
+    println "version_code=${resolved.versionCode}"
+  }
+}
+
+tasks.register('checkAndroidVersion') {
+  group = 'verification'
+  description = 'Validates the single-source Android version file.'
+  doLast {
+    def resolved = readAndroidVersion(repositoryRoot)
+    logger.lifecycle("Android version ${resolved.versionName} (${resolved.versionCode})")
+  }
+}
+
+tasks.register('checkPublicDocs') {
+  group = 'verification'
+  description = 'Validates public Markdown links and publication hygiene.'
+  doLast {
+    def result = checkPublicDocumentation(repositoryRoot)
+    if (!result.errors.isEmpty()) {
+      System.err.println("Documentation validation failed (${result.errors.size()}):")
+      result.errors.each { System.err.println("- ${it}") }
+      throw new GradleException('Documentation validation failed')
+    }
+    println "Documentation validation passed (${result.checkedDocuments} documents)"
+  }
+}
+
+tasks.register('checkActionPins') {
+  group = 'verification'
+  description = 'Requires immutable commit SHAs for external GitHub Actions and Dependabot tracking.'
+  doLast {
+    checkActionPins(repositoryRoot)
+  }
+}
+
+def ledgerProperty = providers.gradleProperty('yaqmc.ledger').orNull
+def ledgerFile = ledgerProperty == null ? new File(repositoryRoot, 'docs/release/provenance-ledger.json') :
+  (new File(ledgerProperty).isAbsolute() ? new File(ledgerProperty) : new File(repositoryRoot, ledgerProperty))
+
+tasks.register('validateProvenanceLedger') {
+  group = 'verification'
+  description = 'Validates the provenance ledger and reports PASS or BLOCKED.'
+  doLast {
+    boolean enforce = providers.gradleProperty('yaqmc.enforce').orNull == 'true'
+    validateProvenanceLedger(ledgerFile, enforce)
+  }
+}
+
+tasks.register('enforceProvenance') {
+  group = 'verification'
+  description = 'Fails unless the provenance ledger is fully resolved and declares a pass decision.'
+  doLast {
+    validateProvenanceLedger(ledgerFile, true)
+  }
+}
+
+tasks.register('resolveRustlsVerifierMaven') {
+  group = 'verification'
+  description = 'Prints the pinned rustls-platform-verifier-android Maven directory.'
+  doLast {
+    println resolveRustlsVerifierMaven(repositoryRoot)
+  }
+}
+
+
+tasks.register('selfTestRepositoryChecks') {
+  group = 'verification'
+  description = 'Runs self-contained fixtures for the repository validation logic.'
+  doLast {
+    def assertCheck = { boolean condition, String message ->
+      if (!condition) throw new GradleException("repository-check self-test failed: ${message}")
+    }
+    def expectFailure = { Closure action, String message ->
+      boolean failed = false
+      try {
+        action()
+      } catch (GradleException ignored) {
+        failed = true
+      }
+      assertCheck(failed, message)
+    }
+    def writeFixture = { File root, String relative, String content ->
+      File target = new File(root, relative)
+      target.parentFile.mkdirs()
+      target.setText(content, 'UTF-8')
+    }
+
+    assertCheck(parseAndroidVersion('0.1.0-alpha.12').versionCode == 1_001_012, 'alpha versionCode')
+    assertCheck(parseAndroidVersion('0.1.0-beta.6').versionCode == 1_002_006, 'beta versionCode')
+    assertCheck(parseAndroidVersion('0.1.0-rc.1').versionCode == 1_003_001, 'rc versionCode')
+    assertCheck(parseAndroidVersion('0.1.0').versionCode == 1_009_000, 'stable versionCode')
+    assertCheck(parseAndroidVersion('0.1.1-alpha.1').versionCode > 1_009_000, 'monotonic versionCode')
+    [
+      'v1.2.3', '01.2.3', '1.02.3', '1.2.03', '1.2.3-beta.01', '1.2',
+      '1.2.3-preview.1', '1.2.3-beta', '1.2.3+build', '21.0.0', '1.100.0',
+      '1.0.100', '1.0.0-beta.1000',
+    ].each { invalid ->
+      expectFailure({ parseAndroidVersion(invalid) }, "version parser accepted ${invalid}")
+    }
+
+    File temporary = Files.createTempDirectory('yaqmc-repository-check-').toFile()
+    try {
+      File docFixture = new File(temporary, 'docs-export')
+      writeFixture(docFixture, 'README.md', '# Fixture\n\n[开发指南](docs/development.md)\n')
+      writeFixture(docFixture, 'docs/development.md', '# Development\n')
+      writeFixture(docFixture, 'LICENSE', 'Fixture license\n')
+      def docResult = checkPublicDocumentation(docFixture)
+      assertCheck(docResult.errors.isEmpty(), "valid docs fixture failed: ${docResult.errors}")
+      assertCheck(docResult.checkedDocuments == 2, 'unexpected documents were checked in exported fixture')
+
+      writeFixture(docFixture, 'README.md', '# Fixture\n\n[缺失](missing.md)\n')
+      def missingDocResult = checkPublicDocumentation(docFixture)
+      assertCheck(
+        missingDocResult.errors.contains('README.md: missing local link target missing.md'),
+        'missing local link was not reported'
+      )
+      assertCheck(
+        missingDocResult.errors.contains('README.md: missing primary document link docs/development.md'),
+        'missing primary documentation link was not reported'
+      )
+
+      File gitFixture = new File(temporary, 'docs-git')
+      writeFixture(gitFixture, 'README.md', '# Fixture\n\n[开发指南](docs/development.md)\n[本机](docs/local.md)\n')
+      writeFixture(gitFixture, 'docs/development.md', '# Development\n')
+      writeFixture(gitFixture, 'docs/local.md', '# Local\n')
+      writeFixture(gitFixture, 'LICENSE', 'Fixture license\n')
+      writeFixture(gitFixture, '.gitignore', '/docs/local.md\n/AGENTS.md\n')
+      writeFixture(gitFixture, 'AGENTS.md', '[PROJECT_NAME]\n')
+      def gitInit = new ProcessBuilder('git', 'init', '--quiet').directory(gitFixture).start()
+      assertCheck(gitInit.waitFor() == 0, 'git fixture initialization failed')
+      def ignoredLinkResult = checkPublicDocumentation(gitFixture)
+      assertCheck(
+        ignoredLinkResult.errors.contains('README.md: local link target is not published docs/local.md'),
+        'ignored local link target was accepted'
+      )
+
+      String revision = '0123456789abcdef0123456789abcdef01234567'
+      def passingLedger = {
+        [
+          schemaVersion: 1,
+          audit: [
+            repository: [auditHead: revision, historicalBase: [commit: revision, commitCount: 1]],
+            qmApiRs: [revision: revision],
+          ],
+          sources: [[
+            id: 'fixture-source',
+            origin: 'https://example.invalid/source',
+            revision: revision,
+            license: 'MIT',
+            status: 'verified',
+            mappings: [[target: 'src/example.rs', relation: 'implemented']],
+            evidence: ["git-object:${revision}"],
+            authorization: [status: 'not-required'],
+          ]],
+          contributors: [[
+            id: 'fixture-author',
+            name: 'Fixture Author',
+            consentStatus: 'verified',
+            rightsScope: 'fixture content',
+            evidence: "signed-commit:${revision}",
+          ]],
+          assets: [[
+            id: 'fixture-asset',
+            path: 'assets/example.txt',
+            sourceId: 'fixture-source',
+            status: 'verified',
+            evidence: "sha256:${'a' * 64}",
+          ]],
+          release: [decision: 'pass', blockers: []],
+        ]
+      }
+
+      def cleanLedger = passingLedger()
+      assertCheck(validateProvenanceStructure(cleanLedger).isEmpty(), 'clean ledger failed structure')
+      assertCheck(collectBlockers(cleanLedger).isEmpty(), 'clean ledger reported blockers')
+
+      def fabricated = passingLedger()
+      fabricated.sources[0].evidence = ['fake']
+      fabricated.sources[0].kind = 'proprietary-client-extraction'
+      fabricated.sources[0].authorization = [status: 'verified', evidence: 'https://example.invalid/plain-url']
+      fabricated.contributors[0].evidence = 'arbitrary evidence'
+      fabricated.assets[0].evidence = 'fake'
+      def fabricatedBlockers = collectBlockers(fabricated)
+      assertCheck(fabricatedBlockers.any { it.contains('revision-bound immutable evidence') }, 'fabricated source evidence')
+      assertCheck(fabricatedBlockers.any { it.contains('typed immutable authorization evidence') }, 'fabricated authorization')
+      assertCheck(fabricatedBlockers.any { it.contains('contributor:fixture-author') }, 'fabricated contributor evidence')
+      assertCheck(fabricatedBlockers.any { it.contains('asset:fixture-asset') }, 'fabricated asset evidence')
+
+      def unrelatedUrl = passingLedger()
+      unrelatedUrl.sources[0].origin = 'https://github.com/legitimate-owner/repo'
+      unrelatedUrl.sources[0].evidence = [
+        "git-revision-url:https://github.com/arbitrary-owner/other-repo/blob/${revision}/LICENSE"
+      ]
+      assertCheck(
+        collectBlockers(unrelatedUrl).any { it.contains('revision-bound immutable evidence') },
+        'unrelated repository evidence was accepted'
+      )
+
+      def normalizedOrigin = passingLedger()
+      normalizedOrigin.sources[0].origin = 'https://github.com/legitimate-owner/repo.git/'
+      normalizedOrigin.sources[0].evidence = [
+        "git-revision-url:https://github.com/legitimate-owner/repo/blob/${revision}/LICENSE"
+      ]
+      assertCheck(collectBlockers(normalizedOrigin).isEmpty(), 'normalized origin evidence was rejected')
+
+      def emptyCoverage = passingLedger()
+      emptyCoverage.sources = []
+      assertCheck(
+        validateProvenanceStructure(emptyCoverage).contains('sources coverage must not be empty'),
+        'empty source coverage was accepted'
+      )
+
+      File ledgerFixture = new File(temporary, 'ledger.json')
+      ledgerFixture.setText(JsonOutput.prettyPrint(JsonOutput.toJson(cleanLedger)), 'UTF-8')
+      assertCheck(ledgerFixture.isFile(), 'ledger fixture was not written')
+    } finally {
+      temporary.deleteDir()
+    }
+  }
+}
+
+tasks.register('checkRepository') {
+  group = 'verification'
+  description = 'Runs all repository-only validation checks without requiring the Android SDK.'
+  dependsOn('selfTestRepositoryChecks', 'checkAndroidVersion', 'checkPublicDocs', 'checkActionPins', 'enforceProvenance')
+}

@@ -7,10 +7,10 @@
 在仓库根目录执行：
 
 ```bash
-npm run provenance:enforce
+bash scripts/repository-check.sh enforceProvenance
 ```
 
-[校验器](../../scripts/validate-provenance-ledger.mjs)核对台账结构、不可变源码引用、许可或授权证据、目标映射、贡献者权利和资源来源等记录。台账中的既有通过结论及机器校验各有其覆盖范围，新增源码、资源或依赖仍按本次变化核对。
+[仓库校验任务](../../tools/checks/build.gradle)核对台账结构、不可变源码引用、许可或授权证据、目标映射、贡献者权利和资源来源等记录。台账中的既有通过结论及机器校验各有其覆盖范围，新增源码、资源或依赖仍按本次变化核对。
 
 ## 资料职责
 

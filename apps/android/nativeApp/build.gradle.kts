@@ -1,4 +1,3 @@
-import groovy.json.JsonSlurper
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Properties
@@ -20,9 +19,11 @@ fun localSetting(property: String, environment: String): String? =
     ?: localProperties.getProperty(property)?.takeIf { it.isNotBlank() }
 
 // Studio and command-line Gradle read the same version, without a launcher environment.
-val packageJson = JsonSlurper().parse(repositoryRoot.resolve("package.json")) as Map<*, *>
-val appVersion =
-  providers.gradleProperty("yaqmc.versionName").orNull ?: packageJson["version"].toString()
+val versionProperties = Properties().apply {
+  rootProject.file("version.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+val appVersion = versionProperties.getProperty("version")?.trim()
+  ?: error("apps/android/version.properties must define version")
 val versionParts =
   Regex("(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-(alpha|beta|rc)\\.(0|[1-9]\\d*))?")
     .matchEntire(appVersion)?.groupValues ?: error("Invalid Android version: $appVersion")

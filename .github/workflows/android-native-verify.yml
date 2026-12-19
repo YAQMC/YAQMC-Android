@@ -7,11 +7,11 @@ on:
     paths:
       - 'apps/android/nativeApp/**'
       - 'apps/android/*.kts'
+      - 'apps/android/version.properties'
       - 'apps/android/gradle/**'
       - 'scripts/**'
+      - 'tools/checks/**'
       - 'crates/**'
-      - 'package-lock.json'
-      - 'package.json'
       - 'Cargo.lock'
       - '.github/workflows/android-native-verify.yml'
   workflow_dispatch:
@@ -36,10 +36,6 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 26.7.0
-          cache: npm
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -51,13 +47,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
         with:
           toolchain: '1.88.0'
-      - name: Install formatting tools
-        run: npm ci
       - name: Prepare pinned AMLL Android dependency
-        run: node scripts/ci/prepare-amll-dependency.mjs
-      - name: Locate pinned Rust TLS Android Maven artifact
-        run: |
-          echo "YAQMC_RUSTLS_VERIFIER_MAVEN_DIR=$(node --input-type=module -e 'import {resolveRustlsVerifierMaven} from "./scripts/android-toolchain.mjs"; console.log(resolveRustlsVerifierMaven())')" >> "$GITHUB_ENV"
+        run: bash scripts/prepare-amll-dependency.sh
       - name: Compile, test, lint and assemble native Android
         working-directory: apps/android
         run: bash ./gradlew --no-daemon :nativeApp:testDebugUnitTest :nativeApp:lintDebug :nativeApp:assembleDebug :nativeApp:assembleDebugAndroidTest
@@ -90,10 +81,6 @@ jobs:
         api-level: [30, 35]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 26.7.0
-          cache: npm
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -105,12 +92,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
         with:
           toolchain: '1.88.0'
-      - run: npm ci
       - name: Prepare pinned AMLL Android dependency
-        run: node scripts/ci/prepare-amll-dependency.mjs
-      - name: Resolve native Maven dependency
-        run: |
-          echo "YAQMC_RUSTLS_VERIFIER_MAVEN_DIR=$(node --input-type=module -e 'import {resolveRustlsVerifierMaven} from "./scripts/android-toolchain.mjs"; console.log(resolveRustlsVerifierMaven())')" >> "$GITHUB_ENV"
+        run: bash scripts/prepare-amll-dependency.sh
       - name: Enable hardware virtualization
         run: sudo chmod 666 /dev/kvm
       - name: Run API ${{ matrix.api-level }} offline UI instrumentation suite

@@ -40,7 +40,7 @@ signed commit or GitHub issue/PR comment URL) and date beside each approval.
 
 ## Current status
 
-**In-tree ledger: pass.** `npm run provenance:enforce` is the machine check for this tree. Unused names that were
+**In-tree ledger: pass.** `bash scripts/repository-check.sh enforceProvenance` is the machine check for this tree. Unused names that were
 previously recorded as ports (miaosic, `mzj3920/qqmusic-decrypt`, and official QQ Music Electron ASAR) are out of
 the in-tree ledger. QMCDecode remains as an independent MIT adaptation with file/range
 mappings in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

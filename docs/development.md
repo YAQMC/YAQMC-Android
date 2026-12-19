@@ -91,9 +91,9 @@
 
 Windows PowerShell 使用 `./gradlew.bat`。输出为 `nativeApp/build/outputs/apk/debug/nativeApp-debug.apk`，包名 `org.yaqmc.android`，使用 Android SDK 的本机调试签名；由于与正式版签名不同，不能直接覆盖已安装的正式版。
 
-Gradle 从根目录 `package.json` 读取版本，从 Git 读取源码提交，并自动调用 cargo-ndk 构建、打包当前 ABI 的 Rust Core。只改 Kotlin 时复用未变化的 Core；执行 Clean 后会重新编译。Studio 构建不依赖 npm，也无需手动复制 `.so`。
+Gradle 从 `apps/android/version.properties` 读取版本，从 Git 读取源码提交，并自动调用 cargo-ndk 构建、打包当前 ABI 的 Rust Core。只改 Kotlin 时复用未变化的 Core；执行 Clean 后会重新编译。Studio 构建无需手动复制 `.so`。
 
-`dev.yaqmc:amll-android` 在本地由同级 `amll-android` 仓库执行 `./gradlew :amll:publishReleasePublicationToMavenLocal` 提供；Android CI 通过 [prepare-amll-dependency.mjs](../scripts/ci/prepare-amll-dependency.mjs) 从固定提交构建并发布到 Runner 的 Maven Local。
+`dev.yaqmc:amll-android` 在本地由同级 `amll-android` 仓库执行 `./gradlew :amll:publishReleasePublicationToMavenLocal` 提供；Android CI 通过 [prepare-amll-dependency.sh](../scripts/prepare-amll-dependency.sh) 从固定提交构建并发布到 Runner 的 Maven Local。
 
 使用 Android Studio 时，可使用共享运行配置：
 
@@ -110,7 +110,7 @@ Gradle 从根目录 `package.json` 读取版本，从 Git 读取源码提交，�
 
 从不含 `.git` 的源码归档构建时，增加 `-Pyaqmc.buildCommit=<归档对应的完整提交 SHA>`，或设置 `YAQMC_BUILD_COMMIT`。提交号为 40 位小写十六进制；普通 Git 克隆无需设置。
 
-可选的 `npm run android:build` 会调用同一 Gradle 入口，完成 JVM 检查和 APK 校验后复制到 `release-android/`。`yaqmc.nativeLibDir` / `YAQMC_ANDROID_NATIVE_LIB_DIR` 可显式复用已编译 Core，使用时需保证 ABI 与源码版本匹配。
+可选的 [build-android-native.sh](../scripts/build-android-native.sh) 会调用同一 Gradle 入口，完成 JVM 检查和 APK 校验后复制到 `release-android/`；支持 `--debug`、`--benchmark` 与 `--reuse-core`。`yaqmc.nativeLibDir` / `YAQMC_ANDROID_NATIVE_LIB_DIR` 可显式复用已编译 Core，使用时需保证 ABI 与源码版本匹配。需要准备本机 SDK、JDK、Cargo 路径并启动 Studio 时运行 `bash scripts/open-android-studio.sh <Studio 可执行文件>`，追加 `--prepare-only` 只写本地配置。
 
 ## 工程结构
 
@@ -120,7 +120,7 @@ Gradle 从根目录 `package.json` 读取版本，从 Git 读取源码提交，�
 | `crates/yaqmc-android`   | Rust JNI 桥接，锁定引用共享 Rust 层          |
 | `YAQMC` 共享 Rust 层     | 协议、Core、提供器与 QQ 音乐实现（固定提交） |
 | `assets`                 | 品牌资源                                     |
-| `scripts`、`.github`     | 可选构建工具和自动检查                       |
+| `scripts`、`tools/checks`、`.github` | 可选构建工具和仓库校验             |
 | `docs`                   | 协议、许可证与来源资料                       |
 
 Android Kotlin 源码位于 `nativeApp/src/main/java/org/yaqmc/android/`：
@@ -129,11 +129,8 @@ Android Kotlin 源码位于 `nativeApp/src/main/java/org/yaqmc/android/`：
 - `core/`：Core 生命周期、JNI 宿主、登录协调与凭据保存。
 - `media/`：系统媒体会话、通知、音频焦点与后台服务。
 - `update/`：版本检查；`OAuthActivity` 承接授权登录。
-- `plugin/`：SAF 文件句柄、包暂存与开发目录适配；`nativeui/NativePlugins` 连接共享插件宿主与原生页面。
 
-插件的包检查、权限、私有数据、API v3 Component、商店和更新事务复用 `YAQMC/YAQMC` 的 Rust 实现，WIT 位于共享仓库的 `wit/yaqmc-provider`。manifest v1 的 API v1/v2/v4/v5/v6 使用上游 Worker bootstrap；声明式贡献映射到 Compose。歌词插件场景在受限的本地 WebView 中运行上游 React 场景、AMLL、CSS 与 Canvas 实现，普通歌词页继续使用 Compose。共享前端源码与固定来源保存在 `nativeApp/src/main/plugin-runtime/upstream/SOURCE.json`。
-
-Gradle 直接使用已提交的插件浏览器资源，不需要 npm。更新共享前端源码或其依赖后执行 `node scripts/build-plugin-runtime.mjs`；`npm test` 检查生成资源同步。WebView 禁止任意导航、文件与网络访问，插件网络和文件操作经 Core 权限及 Android SAF 执行。开发目录通过持久 URI 授权读取，每次建立独立快照交给 Core，不向插件暴露系统路径。Wasm 编译缓存纳入应用缓存查看与清理。
+当前 Android 工程不包含 TS/JS 插件运行时。旧版插件管理、WebView 场景、前端源码及其打包产物已移除，Android 构建也未启用共享 Core 的 `plugins` feature。后续插件系统将在 Kotlin / Rust 原生技术栈上重新设计。工程构建、校验和发布也不依赖 Node.js 或 npm，统一使用 Gradle/Kotlin、shell 与现有 JDK/Rust 工具链。
 
 Kotlin 界面经 JNI 调用 Rust Core。Rust 维护实际播放状态与时钟，Media3 负责 Android 系统媒体会话，避免两侧分别维护播放事实。语言、主题、歌词、外观和同时播放偏好保存在 `native-ui` SharedPreferences，图片背景使用应用私有副本。
 
@@ -166,16 +163,12 @@ Rust 和仓库检查，在仓库根目录运行：
 cargo fmt --all -- --check
 cargo clippy -p yaqmc-android --all-targets --locked -- -D warnings
 cargo test -p yaqmc-android --locked
-npm ci
-npm test
-npm run docs:check
-npm run format:check
-npm run provenance:enforce
+bash scripts/repository-check.sh checkRepository
 ```
 
-辅助检查首次使用前运行 `npm ci`，后续按锁文件变化更新依赖。Linux 的 Rust 音频测试需要 ALSA 开发库和可用音频输出，CI 的依赖与虚拟输出配置见 [core-verify.yml](../.github/workflows/core-verify.yml)。Android 自动检查配置见 [android-native-verify.yml](../.github/workflows/android-native-verify.yml)。
+仓库级检查由 [repository-check.sh](../scripts/repository-check.sh) 调用 [tools/checks](../tools/checks/build.gradle) 的 Gradle 任务，覆盖公开文档链接、GitHub Actions 固定提交、Android 版本映射和 provenance 台账，不需要 Android SDK 或 npm 依赖。单独核对来源台账可执行 `bash scripts/repository-check.sh validateProvenanceLedger`，强制拦截使用 `enforceProvenance`。Linux 的 Rust 音频测试需要 ALSA 开发库和可用音频输出，CI 的依赖与虚拟输出配置见 [core-verify.yml](../.github/workflows/core-verify.yml)。Android 自动检查配置见 [android-native-verify.yml](../.github/workflows/android-native-verify.yml)。
 
-正式 Android 发布由 [android-release.yml](../.github/workflows/android-release.yml) 执行：推送与 `package.json` 版本一致的 `v<版本>` 标签，或手动运行并指定已有标签。工作流会使用仓库 Actions Secrets 中的维护者签名构建 ARM64 release，校验包名与证书后把 APK 上传到对应 GitHub Release。仓库需配置 `ANDROID_RELEASE_KEYSTORE_BASE64`、`ANDROID_RELEASE_KEY_ALIAS`、`ANDROID_RELEASE_STORE_PASSWORD`、`ANDROID_RELEASE_KEY_PASSWORD` 四个 Secrets；私钥只在运行器临时目录解码，并在构建后删除。
+正式 Android 发布由 [android-release.yml](../.github/workflows/android-release.yml) 执行：推送与 `apps/android/version.properties` 中 `version` 一致的 `v<版本>` 标签，或手动运行并指定已有标签。工作流会使用仓库 Actions Secrets 中的维护者签名构建 ARM64 release，校验包名与证书后把 APK 上传到对应 GitHub Release。仓库需配置 `ANDROID_RELEASE_KEYSTORE_BASE64`、`ANDROID_RELEASE_KEY_ALIAS`、`ANDROID_RELEASE_STORE_PASSWORD`、`ANDROID_RELEASE_KEY_PASSWORD` 四个 Secrets；私钥只在运行器临时目录解码，并在构建后删除。
 
 ### 模拟器与真实服务
 
@@ -207,8 +200,8 @@ GitHub Release 的附件只放 APK。安装包和构建记录保存在 `release-
 
 ### 发布步骤
 
-1. **准备版本。** 明确本次发布范围和通道，完成体验验收与必要检查；同步 `package.json`、`package-lock.json` 及受影响的公开说明。版本格式为 `x.y.z` 或 `x.y.z-alpha.n` / `beta.n` / `rc.n`，同一基础版本按 `alpha < beta < rc < 正式版` 递增。核对工程生成的 versionCode 高于之前交付的安装包，标签使用 `v<version>`。
-2. **审核并固定源码。** 用户审核通过后提交、推送已审内容；创建并推送与 `package.json` 版本一致的 `v<version>` 标签，读取该标签的 CI 与发布工作流最终结果。未解决的相关检查失败应先修复，新增功能改动回到实现和验收环节。
+1. **准备版本。** 明确本次发布范围和通道，完成体验验收与必要检查；同步 `apps/android/version.properties` 及受影响的公开说明。版本格式为 `x.y.z` 或 `x.y.z-alpha.n` / `beta.n` / `rc.n`，同一基础版本按 `alpha < beta < rc < 正式版` 递增。核对工程生成的 versionCode 高于之前交付的安装包，标签使用 `v<version>`。
+2. **审核并固定源码。** 用户审核通过后提交、推送已审内容；创建并推送与 `apps/android/version.properties` 版本一致的 `v<version>` 标签，读取该标签的 CI 与发布工作流最终结果。未解决的相关检查失败应先修复，新增功能改动回到实现和验收环节。
 3. **构建正式安装包。** 从该标签对应的干净提交执行签名 release 构建。GitHub Actions 读取仓库 Secrets 中的维护者签名，本地构建读取未跟踪的 `keystore.properties`；保留版本、完整提交号和构建记录。按本版约定核对包名和签名，常规更新保持连续；签名缺失或不匹配时修正配置后再交付。
 4. **整理产物。** 复用构建脚本的版本、包名和签名校验结果，保存 APK、对应源码提交号和构建记录；源码与许可资料按本次变化更新。
 5. **整理用户发布页。** 标签指向已核对的提交，写好简短发布说明并准备 APK。预发布版本使用 Pre-release，正式版按授权设置发布状态；应用发布须有明确授权。
