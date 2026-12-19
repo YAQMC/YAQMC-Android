@@ -5,6 +5,9 @@ package org.yaqmc.android.nativeui
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuGroup
@@ -19,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 internal val LocalNativeContext = staticCompositionLocalOf<Context?> { null }
 
@@ -33,7 +37,11 @@ private fun NativePopupContent(content: @Composable () -> Unit) {
 private fun NativePopupColumn(content: @Composable ColumnScope.() -> Unit) {
     val context = LocalNativeContext.current ?: LocalContext.current
     CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides context.resources.configuration) {
-        Column(content = content)
+        val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.66f).dp
+        Column(
+            modifier = Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState()),
+            content = content,
+        )
     }
 }
 
