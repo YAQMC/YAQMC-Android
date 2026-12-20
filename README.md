@@ -8,8 +8,6 @@
 
 YAQMC-Android 是 [YAQMC](https://github.com/YAQMC/YAQMC) 的 Android 原生版，面向日常听歌进行精简和优化。
 
-**[下载安卓版](https://ltzu.top/download)** · [GitHub 版本记录](https://github.com/YAQMC/YAQMC-Android/releases) · [免登录反馈](https://ltzu.top/yaqmc/feedback)
-
 ## 界面预览
 
 真机截图稍后补充。
