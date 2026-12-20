@@ -37,6 +37,7 @@ internal data class CatalogItem(
     val subtitleText: NativeText? = null,
     val titleText: NativeText? = null,
     val continuation: String? = null,
+    val previewOnly: Boolean = false,
     val providerId: String = "",
     val profileId: String = "default",
 ) {
@@ -108,7 +109,7 @@ internal object NativeModels {
                     titleText = NativeText(R.string.native_card_star_mix_title),
                     subtitleText = NativeText(R.string.native_card_star_mix_subtitle))
                 else -> CatalogItem("playlist", playlist)
-            }
+            }.copy(previewOnly = true)
         }
         sections += FeedSection(NativeText(R.string.native_for_you), authored + shortcuts, layoutKey = "for-you")
         val radarHeading = value.text("radarTitle").takeIf { it.isNotBlank() }?.let { NativeText(it) }

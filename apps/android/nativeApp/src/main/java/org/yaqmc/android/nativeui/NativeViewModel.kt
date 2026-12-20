@@ -351,8 +351,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     }
 
     fun open(item: CatalogItem) = navigate(NativeRoute(item.kind, item.id,
-        playlist = if (item.kind == "account-playlist" ||
-            (item.kind == "playlist" && item.json.optJSONArray("tracks").objects().isNotEmpty())) item.json.toString() else "",
+        playlist = if (item.kind == "account-playlist") item.json.toString() else "",
         providerId = item.providerId.ifBlank { route.value.providerId }, profileId = item.profileId))
 
     fun search(query: String, kind: String = _route.value.searchKind) {
@@ -616,6 +615,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
             try {
                 val tracks = when {
                     item.kind == "account-playlist" -> completePlaybackTracks(source.copy(playlist = item.json.toString()))
+                    item.previewOnly -> completePlaybackTracks(source)
                     item.json.optJSONArray("tracks") != null -> NativeModels.detail(item.kind, item.json)
                         .tracks
                     else -> completePlaybackTracks(source)

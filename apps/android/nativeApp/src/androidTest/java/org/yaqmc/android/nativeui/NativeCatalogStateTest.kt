@@ -122,6 +122,51 @@ class NativeCatalogStateTest {
         }
     }
 
+    @Test fun homePreviewShortcutOpensTheFullPlaylistInsteadOfItsSinglePreviewSong() = runBlocking {
+        val playlist = JSONObject()
+            .put("id", "qqmusic:playlist:211111")
+            .put("title", "百万收藏")
+            .put("tracks", org.json.JSONArray((1..36).map { JSONObject().put("id", "song-$it").put("title", "Song $it") }))
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_home" -> JSONObject().put("homeShortcuts", org.json.JSONArray().put(JSONObject()
+                .put("id", "qqmusic:playlist:211111")
+                .put("title", "百万收藏")
+                .put("tracks", org.json.JSONArray().put(JSONObject().put("id", "preview").put("title", "Preview")))))
+            "provider_playlist" -> playlist
+            else -> JSONObject()
+        } }
+        withModel(fake) { model ->
+            val card = model.page.value.page.sections.first().cards.single()
+            assertTrue(card.previewOnly)
+            main { model.open(card) }
+            await { model.route.value.kind == "playlist" && model.page.value.page.title.value == "百万收藏" }
+            assertEquals(36, model.page.value.page.tracks.size)
+            assertEquals("qqmusic:playlist:211111", fake.calls.single { it.first == "provider_playlist" }.second.text("id"))
+        }
+    }
+
+    @Test fun playingAPreviewOnlyHomeCardPreparesTheWholePlaylist() = runBlocking {
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_home" -> JSONObject().put("homeShortcuts", org.json.JSONArray().put(JSONObject()
+                .put("id", "qqmusic:playlist:211192")
+                .put("title", "歌手漫游｜专享歌手Mix")
+                .put("tracks", org.json.JSONArray().put(JSONObject().put("id", "preview").put("title", "Preview")))))
+            "provider_playlist" -> JSONObject()
+                .put("id", "qqmusic:playlist:211192")
+                .put("title", "歌手漫游｜专享歌手Mix")
+                .put("tracks", org.json.JSONArray((1..3).map { JSONObject().put("id", "song-$it").put("title", "Song $it") }))
+            else -> JSONObject()
+        } }
+        withModel(fake) { model ->
+            val card = model.page.value.page.sections.first().cards.single()
+            main { model.playCard(card) }
+            await { fake.calls.any { it.first == "player_play_tracks" } }
+            val played = fake.calls.single { it.first == "player_play_tracks" }.second.getJSONObject("request").getJSONArray("tracks")
+            assertEquals(3, played.length())
+            assertFalse(played.objects().any { it.text("id") == "preview" })
+        }
+    }
+
     @Test fun startupAccountSnapshotLoadsAccountHomeEvenWhenRestoreEventWasMissed() = runBlocking {
         val signedIn = java.util.concurrent.atomic.AtomicBoolean(false)
         val releaseRevalidation = CompletableDeferred<Unit>()
