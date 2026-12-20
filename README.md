@@ -54,7 +54,7 @@ YAQMC-Android 是 [YAQMC](https://github.com/YAQMC/YAQMC) 的 Android 原生版�
 
 在已有开发环境中，用 VS Code 打开仓库根目录，在 `apps/android` 执行 Gradle 的 `:nativeApp:assembleDebug` 任务即可构建开发版。
 
-开发版使用本机调试签名，包含完整 Rust Core，无需维护者的私有密钥；与正式版同包名，签名不同，安装前需先卸载已安装的正式版。
+配置发布签名后，开发版会复用正式版签名并可直接覆盖安装；没有发布密钥时则回退到 Android 默认调试签名，此时安装前需先卸载正式版。开发版包含完整 Rust Core。
 
 ## 来源与许可
 

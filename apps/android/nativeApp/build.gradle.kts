@@ -91,6 +91,9 @@ android {
   }
   buildTypes {
     debug {
+      // Maintainer debug builds share the release identity so they can overwrite release installs.
+      signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+        ?: signingConfigs.getByName("debug")
       versionNameSuffix = "-native-debug"
       manifestPlaceholders["appLabel"] = "@string/app_name"
     }

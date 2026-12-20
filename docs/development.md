@@ -89,7 +89,7 @@
 ./gradlew :nativeApp:assembleDebug
 ```
 
-Windows PowerShell 使用 `./gradlew.bat`。输出为 `nativeApp/build/outputs/apk/debug/nativeApp-debug.apk`，包名 `org.yaqmc.android`，使用 Android SDK 的本机调试签名；由于与正式版签名不同，不能直接覆盖已安装的正式版。
+Windows PowerShell 使用 `./gradlew.bat`。输出为 `nativeApp/build/outputs/apk/debug/nativeApp-debug.apk`，包名 `org.yaqmc.android`。配置了发布签名后，`debug` 直接复用该签名，可以覆盖已安装的正式版；未配置发布签名的 CI 或第三方环境回退到 Android 默认调试签名，因此不能覆盖正式版。
 
 Gradle 从 `apps/android/version.properties` 读取版本，从 Git 读取源码提交，并自动调用 cargo-ndk 构建、打包当前 ABI 的 Rust Core。只改 Kotlin 时复用未变化的 Core；执行 Clean 后会重新编译。Studio 构建无需手动复制 `.so`。
 
