@@ -7,11 +7,11 @@ import java.nio.charset.StandardCharsets
 
 data class QqMusicMobileLoginTarget(val authorizationUrl: String)
 
-/** Strict boundary for the undocumented QQ Music app hand-off used by phone login. */
+/** Strict boundary for the explicit QQ Music app login hand-off. */
 object MobileLoginPolicy {
-    const val PHONE_SMALLEST_WIDTH_DP = 600
     const val QQ_MUSIC_PROVIDER_ID = "qqmusic"
     const val QQ_LOGIN_METHOD_ID = "qq"
+    const val QQ_MUSIC_LOGIN_METHOD_ID = "qqmusic"
     const val QQ_MUSIC_PACKAGE = "com.tencent.qqmusic"
 
     private const val AUTHORIZATION_HOST = "y.qq.com"
@@ -20,14 +20,15 @@ object MobileLoginPolicy {
     private const val MAX_QR_CODE_ID_BYTES = 512
     private val invalidEscape = Regex("%(?![0-9a-fA-F]{2})")
 
+    fun shouldUseQrLogin(providerId: String?, methodId: String?): Boolean =
+        providerId == QQ_MUSIC_PROVIDER_ID && methodId == QQ_LOGIN_METHOD_ID
+
     fun shouldUseQqMusicApp(
-        smallestScreenWidthDp: Int,
         providerId: String?,
         methodId: String?,
     ): Boolean =
-        smallestScreenWidthDp in 1 until PHONE_SMALLEST_WIDTH_DP &&
-            providerId == QQ_MUSIC_PROVIDER_ID &&
-            methodId == QQ_LOGIN_METHOD_ID
+        providerId == QQ_MUSIC_PROVIDER_ID &&
+            methodId == QQ_MUSIC_LOGIN_METHOD_ID
 
     /** Reopening may only target the same still-active attempt; terminal results require a new explicit start. */
     fun canReopenAttempt(expectedId: String, actualId: String?, state: String?): Boolean =

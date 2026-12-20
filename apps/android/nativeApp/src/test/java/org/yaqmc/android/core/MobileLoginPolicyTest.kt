@@ -19,12 +19,19 @@ class MobileLoginPolicyTest {
     }
 
     @Test
-    fun `only QQ Music login on a phone uses the app hand-off`() {
-        assertTrue(MobileLoginPolicy.shouldUseQqMusicApp(599, "qqmusic", "qq"))
-        assertFalse(MobileLoginPolicy.shouldUseQqMusicApp(600, "qqmusic", "qq"))
-        assertFalse(MobileLoginPolicy.shouldUseQqMusicApp(360, "plugin.example", "qq"))
-        assertFalse(MobileLoginPolicy.shouldUseQqMusicApp(360, "qqmusic", "wechat"))
-        assertFalse(MobileLoginPolicy.shouldUseQqMusicApp(0, "qqmusic", "qq"))
+    fun `only the explicit QQ Music login method uses the app hand-off`() {
+        assertTrue(MobileLoginPolicy.shouldUseQqMusicApp("qqmusic", "qqmusic"))
+        assertFalse(MobileLoginPolicy.shouldUseQqMusicApp("qqmusic", "qq"))
+        assertFalse(MobileLoginPolicy.shouldUseQqMusicApp("plugin.example", "qqmusic"))
+        assertFalse(MobileLoginPolicy.shouldUseQqMusicApp("qqmusic", "wechat"))
+    }
+
+    @Test
+    fun `QQ login uses in-app QR instead of OAuth`() {
+        assertTrue(MobileLoginPolicy.shouldUseQrLogin("qqmusic", "qq"))
+        assertFalse(MobileLoginPolicy.shouldUseQrLogin("qqmusic", "qqmusic"))
+        assertFalse(MobileLoginPolicy.shouldUseQrLogin("qqmusic", "wechat"))
+        assertFalse(MobileLoginPolicy.shouldUseQrLogin("plugin.example", "qq"))
     }
 
     @Test

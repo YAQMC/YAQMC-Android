@@ -87,13 +87,12 @@ class NativeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (!startupFailed) deepLinks.accept(intent) }
 
     private fun login(method: String) {
-        model.startLogin(method, resources.configuration.smallestScreenWidthDp,
+        model.startLogin(method,
             oauth = { prepared ->
                 val hosts = prepared.optJSONArray("navigationAllowlist")
                 val prefix = prepared.optJSONObject("callbackMatcher")?.text("urlPrefix").orEmpty()
                 if (hosts == null || hosts.length() == 0 || prefix.isBlank()) throw CoreFailure("native.login.config", "")
                 oauth.launch(Intent(this, OAuthActivity::class.java).apply {
-                    putExtra(OAuthActivity.EXTRA_LANGUAGE, application.withNativeLanguage(model.preferences.value).resources.configuration.locales[0].toLanguageTag())
                     putExtra(OAuthActivity.EXTRA_URL, prepared.text("url"))
                     putExtra(OAuthActivity.EXTRA_MOBILE_URL, prepared.text("mobileUrl"))
                     putStringArrayListExtra(OAuthActivity.EXTRA_NAVIGATION_ALLOWLIST, ArrayList((0 until hosts.length()).map { hosts.getString(it) }))

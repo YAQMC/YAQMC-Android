@@ -788,6 +788,23 @@ class NativeCatalogStateTest {
         }
     }
 
+    @Test fun qqLoginStartsInAppQrWithoutOAuth() = runBlocking {
+        val fake = FakeCore { method, _ -> when (method) {
+            "provider_account_snapshot" -> JSONObject("""{"state":"guest","capabilities":{}}""")
+            "provider_auth_start" -> JSONObject("""{"state":"waiting-for-scan","qrImageDataUri":"data:image/png;base64,AA==","expiresAtMs":4102444800000}""")
+            else -> JSONObject()
+        } }
+        withModel(fake, waitForHome = false) { model ->
+            var oauthLaunches = 0
+            val job = main { model.startLogin("qq", oauth = { oauthLaunches++ }, mobile = {}) }
+            job?.join()
+            val start = fake.calls.single { it.first == "provider_auth_start" }
+            assertFalse(start.second.optBoolean("mobile", true))
+            assertFalse(fake.calls.any { it.first == "provider_auth_oauth_prepare" })
+            assertEquals(0, oauthLaunches)
+        }
+    }
+
     private suspend fun withModel(fake: FakeCore, waitForHome: Boolean = true, block: suspend (NativeViewModel) -> Unit) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         val model = withContext(Dispatchers.Main) { NativeViewModel(app, fake) }

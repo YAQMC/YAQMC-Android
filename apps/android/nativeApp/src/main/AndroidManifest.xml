@@ -15,6 +15,9 @@
         <activity android:name=".OAuthActivity" android:exported="false"
             android:excludeFromRecents="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density" />
+        <activity android:name=".PhoneSecurityVerificationActivity" android:exported="false"
+            android:excludeFromRecents="true" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density" />
         <activity android:name=".nativeui.NativeActivity" android:exported="true"
             android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>

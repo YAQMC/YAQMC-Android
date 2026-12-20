@@ -34,6 +34,131 @@ internal data class AccountUi(
     }
 }
 
+internal data class PhoneLoginUi(
+    val open: Boolean = false,
+    val countryCode: String = "86",
+    val phone: String = "",
+    val code: String = "",
+    val sending: Boolean = false,
+    val verifying: Boolean = false,
+    val attemptId: String = "",
+    val expiresAtMs: Long? = null,
+    val resendAtMs: Long? = null,
+    val securityUrl: String = "",
+    val securityAutoLaunch: Boolean = false,
+    val securityAutoLaunchUsed: Boolean = false,
+    val notice: NativeText? = null,
+    val error: NativeText? = null,
+) {
+    val busy: Boolean get() = sending || verifying
+    val hasAttempt: Boolean get() = attemptId.isNotBlank()
+    val normalizedPhone: String get() = phoneDigits(phone, 20)
+    val normalizedCountryCode: Int? get() =
+        countryCode.toIntOrNull()?.takeIf { it in 1..999 }
+    val validPhone: Boolean get() = normalizedPhone.length in 5..20 && normalizedCountryCode != null
+    val validCode: Boolean get() = code.length in 4..8
+}
+
+/** Phone inputs accept digits only and stay bounded before they reach Core. */
+internal fun phoneDigits(value: String, maxLength: Int): String = value.filter { it in '0'..'9' }.take(maxLength)
+
+internal fun phoneLoginErrorText(error: Exception): NativeText {
+    val failure = error as? CoreFailure
+    val code = failure?.detailCode ?: failure?.code
+    return when (code) {
+        "verification-code-invalid" -> NativeText(R.string.native_phone_code_invalid)
+        "device-limit" -> NativeText(R.string.native_login_device_limit)
+        "rate-limited" -> NativeText(R.string.native_phone_rate_limited)
+        "invalid-request" -> NativeText(R.string.native_phone_invalid)
+        "timeout", "core.timeout" -> NativeText(R.string.native_timeout)
+        "offline", "unavailable", "network-error", "core.unavailable" -> NativeText(R.string.native_login_network)
+        "authorization-rejected" -> NativeText(R.string.native_login_rejected)
+        "cancelled" -> NativeText(R.string.native_login_cancelled)
+        "authentication-expired" -> NativeText(R.string.native_session_expired)
+        else -> NativeText(R.string.native_login_protocol)
+    }
+}
+
+/** A rejected code, a transient network failure and throttling all keep the active attempt usable. */
+internal fun phoneAttemptKeepsRetries(error: Exception): Boolean {
+    val failure = error as? CoreFailure
+    val code = failure?.detailCode ?: failure?.code
+    return code in setOf("verification-code-invalid", "rate-limited", "timeout", "core.timeout", "offline")
+}
+
+internal fun safePhoneSecurityUrl(value: String): String? {
+    val url = value.trim()
+    if (url.isEmpty() || url.length > 2_048 || url.any(Char::isWhitespace)) return null
+    return runCatching {
+        val uri = java.net.URI(url)
+        url.takeIf { uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null }
+    }.getOrNull()
+}
+
+internal enum class PhoneSecurityBridgeStatus { Verified, Rejected }
+
+private const val PHONE_SECURITY_BRIDGE_METHOD = "setSecureVerificationStatus"
+private val PHONE_SECURITY_BRIDGE_URL = Regex("(?i)(?:^|[\\s\"'`])(qqmusic://[^\\s\"'<>`]+)")
+
+/**
+ * Reads the completion event emitted by QQ Music's security verification page.
+ * The official Android client handles this through `ui.setSecureVerificationStatus`;
+ * status 0 closes the page as verified, while any other terminal status is rejected.
+ */
+internal fun parsePhoneSecurityBridgeStatus(raw: String): PhoneSecurityBridgeStatus? {
+    val message = raw.trim()
+    if (message.isEmpty() || message.length > 16_384) return null
+    parsePhoneSecurityConsolePayload(message)?.let { return it }
+    val url = PHONE_SECURITY_BRIDGE_URL.find(message)?.groupValues?.get(1) ?: return null
+    return runCatching { parsePhoneSecurityBridgeUrl(url) }.getOrNull()
+}
+
+private fun parsePhoneSecurityBridgeUrl(value: String): PhoneSecurityBridgeStatus? {
+    val uri = java.net.URI(value)
+    if (!uri.scheme.equals("qqmusic", ignoreCase = true) || !uri.host.equals("qq.com", ignoreCase = true)) return null
+    val segments = uri.path?.trim('/')?.split('/') ?: return null
+    if (segments.size != 2 || !segments[0].equals("ui", ignoreCase = true) ||
+        !segments[1].equals(PHONE_SECURITY_BRIDGE_METHOD, ignoreCase = true)) return null
+    val encodedPayload = uri.rawQuery?.split('&')?.firstNotNullOfOrNull { part ->
+        part.takeIf { it.startsWith("p=") }?.substringAfter('=')
+    } ?: return null
+    val decoded = java.net.URLDecoder.decode(encodedPayload, Charsets.UTF_8.name())
+    return phoneSecurityJsonStatus(JSONObject(decoded))
+}
+
+private fun parsePhoneSecurityConsolePayload(value: String): PhoneSecurityBridgeStatus? {
+    if (!value.startsWith('{')) return null
+    return runCatching {
+        val payload = JSONObject(value)
+        val handler = payload.optString("handlerName")
+        if (handler != PHONE_SECURITY_BRIDGE_METHOD && handler != "ui.$PHONE_SECURITY_BRIDGE_METHOD") {
+            return@runCatching null
+        }
+        val data = parsePhoneSecurityData(payload.opt("data")) ?: return@runCatching null
+        phoneSecurityJsonStatus(data)
+    }.getOrNull()
+}
+
+private fun parsePhoneSecurityData(value: Any?): JSONObject? = when (value) {
+    is JSONObject -> value
+    is org.json.JSONArray -> value.optJSONObject(0)
+    is String -> runCatching {
+        val trimmed = value.trim()
+        when {
+            trimmed.startsWith('{') -> JSONObject(trimmed)
+            trimmed.startsWith('[') -> org.json.JSONArray(trimmed).optJSONObject(0)
+            else -> null
+        }
+    }.getOrNull()
+    else -> null
+}
+
+private fun phoneSecurityJsonStatus(payload: JSONObject): PhoneSecurityBridgeStatus? {
+    if (!payload.has("status")) return null
+    val status = payload.opt("status")?.toString()?.toIntOrNull() ?: return null
+    return if (status == 0) PhoneSecurityBridgeStatus.Verified else PhoneSecurityBridgeStatus.Rejected
+}
+
 internal data class PlaylistPickerState(val track: Track, val playlists: List<CatalogItem> = emptyList(), val cursor: String? = null,
     val loaded: Boolean = false, val loading: Boolean = true, val error: NativeText? = null, val stale: Boolean = false)
 

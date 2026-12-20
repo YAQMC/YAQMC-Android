@@ -459,6 +459,7 @@ internal fun TrackRow(track: Track, model: NativeViewModel, share: (Track) -> Un
 private fun Account(model: NativeViewModel, login: (String) -> Unit) {
     val account by model.account.collectAsStateWithLifecycle()
     val busy by model.accountBusy.collectAsStateWithLifecycle()
+    val phoneLogin by model.phoneLogin.collectAsStateWithLifecycle()
     val route by model.route.collectAsStateWithLifecycle()
     val supportsAccount = route.providerId == "qqmusic"
     LaunchedEffect(route.providerId, route.profileId) { model.refreshAccount() }
@@ -500,7 +501,9 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (route.providerId == "qqmusic") {
                     NativeButton(enabled = !busy && !account.loginPending, onClick = { login("qq") }) { Text(stringResource(R.string.native_qq_login)) }
+                    NativeOutlinedButton(enabled = !busy && !account.loginPending, onClick = { login("qqmusic") }) { Text(stringResource(R.string.native_qqmusic_login)) }
                     NativeOutlinedButton(enabled = !busy && !account.loginPending, onClick = { login("wechat") }) { Text(stringResource(R.string.native_wechat_login)) }
+                    NativeOutlinedButton(enabled = !busy && !account.loginPending, onClick = { model.openPhoneLogin() }) { Text(stringResource(R.string.native_phone_login)) }
                 }
             }
         }
@@ -526,7 +529,7 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
                         java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, LocalConfiguration.current.locales[0]).format(java.util.Date(it))),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NativeTextButton(enabled = !busy, onClick = { login("qq") }) { Text(stringResource(R.string.native_open_official)) }
+                        NativeTextButton(enabled = !busy, onClick = { login("qqmusic") }) { Text(stringResource(R.string.native_open_official)) }
                         NativeTextButton(enabled = !busy, onClick = { model.refreshQr() }) { Text(stringResource(R.string.native_refresh_qr)) }
                     }
                 }
@@ -534,6 +537,7 @@ private fun Account(model: NativeViewModel, login: (String) -> Unit) {
         }
     }
     if (confirmSignOut) Confirm(stringResource(R.string.native_confirm_sign_out), { confirmSignOut = false }) { model.signOut() }
+    if (phoneLogin.open) PhoneLoginDialog(model, phoneLogin)
 }
 
 @Composable

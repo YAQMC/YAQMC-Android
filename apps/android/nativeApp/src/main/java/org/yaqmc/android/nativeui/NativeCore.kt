@@ -9,7 +9,13 @@ import org.json.JSONObject
 import org.yaqmc.android.core.CoreManager
 import org.yaqmc.android.media.PlaybackService
 
-internal class CoreFailure(val code: String, message: String, val retryable: Boolean = false) : Exception(message)
+internal class CoreFailure(
+    val code: String,
+    message: String,
+    val retryable: Boolean = false,
+    /** Provider-level code carried in `error.details` for `core.command_error` responses. */
+    val detailCode: String? = null,
+) : Exception(message)
 
 /** A request deadline is a recoverable failure; parent cancellation still cancels navigation. */
 internal suspend fun <T> withCoreDeadline(timeoutMs: Long = 30_000, block: suspend () -> T): T {
@@ -21,7 +27,12 @@ internal fun decodeEnvelope(json: String): Any? {
     val envelope = JSONObject(json)
     if (!envelope.optBoolean("ok")) {
         val error = envelope.optJSONObject("error")
-        throw CoreFailure(error?.text("code") ?: "core.protocol", error?.text("message").orEmpty(), error?.optBoolean("retryable") == true)
+        throw CoreFailure(
+            error?.text("code") ?: "core.protocol",
+            error?.text("message").orEmpty(),
+            error?.optBoolean("retryable") == true,
+            error?.optJSONObject("details")?.text("code")?.takeIf(String::isNotBlank),
+        )
     }
     return envelope.opt("result").takeUnless { it === JSONObject.NULL }
 }

@@ -1,8 +1,8 @@
 package org.yaqmc.android
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -33,8 +33,9 @@ import androidx.core.view.WindowInsetsCompat
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import java.util.Locale
 import org.json.JSONArray
+import org.yaqmc.android.nativeui.NativePreferenceStore
+import org.yaqmc.android.nativeui.withNativeLanguage
 
 /**
  * Isolated OAuth WebView. It has no JavaScript bridge, file/content access,
@@ -64,10 +65,14 @@ class OAuthActivity : ComponentActivity() {
             } else sessionHandler.postDelayed(this, 500)
         }
     }
+    override fun attachBaseContext(newBase: Context) {
+        val preferences = NativePreferenceStore(
+            newBase.getSharedPreferences("native-ui", Context.MODE_PRIVATE),
+        ).state.value
+        super.attachBaseContext(newBase.withNativeLanguage(preferences))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        intent.getStringExtra(EXTRA_LANGUAGE)?.takeIf { it in setOf("zh-CN", "en-US") }?.let { language ->
-            applyOverrideConfiguration(Configuration().apply { setLocale(Locale.forLanguageTag(language)) })
-        }
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -453,7 +458,6 @@ class OAuthActivity : ComponentActivity() {
     }
 
     companion object {
-        const val EXTRA_LANGUAGE = "yaqmc.oauth.language"
         const val EXTRA_URL = "org.yaqmc.android.oauth.url"
         const val EXTRA_MOBILE_URL = "org.yaqmc.android.oauth.mobile_url"
         const val EXTRA_NAVIGATION_ALLOWLIST = "org.yaqmc.android.oauth.navigation_allowlist"

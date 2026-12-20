@@ -2,26 +2,175 @@
 
 package org.yaqmc.android.nativeui
 
+import android.app.Activity
+import android.content.Intent
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import org.json.JSONObject
+import org.yaqmc.android.PhoneSecurityVerificationActivity
 import org.yaqmc.android.R
 import java.text.DateFormat
 import java.util.Date
+
+@Composable
+internal fun PhoneLoginDialog(model: NativeViewModel, state: PhoneLoginUi) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val securityLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            model.sendPhoneLoginCode()
+        } else {
+            model.clearPhoneSecurityAutoLaunch()
+        }
+    }
+    fun launchSecurity(rawUrl: String) {
+        val url = safePhoneSecurityUrl(rawUrl)
+        if (url == null) {
+            model.clearPhoneSecurityAutoLaunch()
+            model.notify(R.string.native_login_config_invalid)
+            return
+        }
+        model.consumePhoneSecurityAutoLaunch()
+        runCatching {
+            securityLauncher.launch(Intent(context, PhoneSecurityVerificationActivity::class.java)
+                .putExtra(PhoneSecurityVerificationActivity.EXTRA_URL, url))
+        }.onFailure {
+            model.clearPhoneSecurityAutoLaunch()
+            model.notify(R.string.native_login_config_invalid)
+        }
+    }
+    val resendSeconds by produceState(0, state.resendAtMs) {
+        val deadline = state.resendAtMs ?: run { value = 0; return@produceState }
+        while (true) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            value = if (remaining <= 0) 0 else ((remaining + 999) / 1000).toInt()
+            if (remaining <= 0) break
+            delay(250)
+        }
+    }
+    val canSend = !state.busy && state.validPhone && resendSeconds == 0
+    val canVerify = !state.busy && state.hasAttempt && state.validCode
+    LaunchedEffect(state.securityUrl, state.securityAutoLaunch) {
+        if (state.securityAutoLaunch && state.securityUrl.isNotBlank()) launchSecurity(state.securityUrl)
+    }
+    NativeAlertDialog(
+        onDismissRequest = { if (!state.busy) model.dismissPhoneLogin() },
+        title = { Text(stringResource(R.string.native_phone_login_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    OutlinedTextField(
+                        value = state.countryCode,
+                        onValueChange = model::updatePhoneCountryCode,
+                        modifier = Modifier.width(104.dp).testTag("phone-login-country"),
+                        enabled = !state.busy && !state.hasAttempt,
+                        label = { Text(stringResource(R.string.native_phone_country_code)) },
+                        prefix = { Text("+") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+                    )
+                    OutlinedTextField(
+                        value = state.phone,
+                        onValueChange = model::updatePhoneNumber,
+                        modifier = Modifier.weight(1f).testTag("phone-login-number"),
+                        enabled = !state.busy && !state.hasAttempt,
+                        label = { Text(stringResource(R.string.native_phone_number)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (canSend) model.sendPhoneLoginCode() }),
+                    )
+                }
+                OutlinedTextField(
+                    value = state.code,
+                    onValueChange = model::updatePhoneCode,
+                    modifier = Modifier.fillMaxWidth().testTag("phone-login-code"),
+                    enabled = !state.busy && state.hasAttempt,
+                    label = { Text(stringResource(R.string.native_phone_verification_code)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (canVerify) model.verifyPhoneLoginCode() }),
+                )
+                state.notice?.let {
+                    Text(it.resolve(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                state.expiresAtMs?.let {
+                    Text(
+                        stringResource(R.string.native_phone_expires,
+                            DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(it))),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.error?.let {
+                    Text(it.resolve(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (state.hasAttempt) {
+                        NativeOutlinedButton(enabled = !state.busy, onClick = { model.changePhoneNumber() }) {
+                            Text(stringResource(R.string.native_phone_change_number))
+                        }
+                        NativeOutlinedButton(enabled = canSend, onClick = { model.sendPhoneLoginCode() },
+                            modifier = Modifier.testTag("phone-login-resend")) {
+                            Text(if (resendSeconds > 0) stringResource(R.string.native_phone_resend_in, resendSeconds)
+                                else stringResource(R.string.native_phone_resend))
+                        }
+                    } else {
+                        NativeOutlinedButton(enabled = canSend, onClick = { model.sendPhoneLoginCode() },
+                            modifier = Modifier.testTag("phone-login-send")) {
+                            Text(if (resendSeconds > 0) stringResource(R.string.native_phone_resend_in, resendSeconds)
+                                else stringResource(R.string.native_phone_send_code))
+                        }
+                    }
+                }
+                if (state.securityUrl.isNotBlank()) {
+                    Text(stringResource(R.string.native_phone_security_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    NativeOutlinedButton(enabled = !state.busy, onClick = { launchSecurity(state.securityUrl) }) {
+                        Text(stringResource(R.string.native_phone_open_security))
+                    }
+                }
+                if (state.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            NativeTextButton(enabled = canVerify, onClick = { model.verifyPhoneLoginCode() },
+                modifier = Modifier.testTag("phone-login-submit")) {
+                Text(stringResource(R.string.native_phone_submit))
+            }
+        },
+        dismissButton = {
+            NativeTextButton(enabled = !state.busy, onClick = { model.dismissPhoneLogin() }) {
+                Text(stringResource(R.string.native_cancel))
+            }
+        },
+    )
+}
 
 @Composable
 internal fun AccountMembership(account: AccountUi) {

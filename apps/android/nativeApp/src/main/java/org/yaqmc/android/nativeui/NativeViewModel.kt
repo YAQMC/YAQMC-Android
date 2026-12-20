@@ -147,6 +147,8 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     private var pickerJob: Job? = null
     private val _accountBusy = MutableStateFlow(false)
     val accountBusy = _accountBusy.asStateFlow()
+    private val _phoneLogin = MutableStateFlow(PhoneLoginUi())
+    val phoneLogin = _phoneLogin.asStateFlow()
     private val snapshots = Channel<String>(Channel.CONFLATED)
     private var observing = false
     private var foregroundSync: Job? = null
@@ -176,6 +178,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         viewModelScope.launch {
             route.map { it.providerId to it.profileId }.distinctUntilChanged().drop(1).collectLatest { (providerId, profileId) ->
                 _account.value = AccountUi(providerId = providerId, profileId = profileId)
+                _phoneLogin.value = PhoneLoginUi()
                 _favorites.value = emptyMap(); _playlistSummaries.value = emptyMap(); closePicker()
                 runCatching { refreshAccount() }
             }
@@ -851,6 +854,7 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         }
         _account.value = next
         accountScope = scope
+        syncPhoneLoginAttempt(next)
         if (scope.first == "qqmusic") MobileLoginOwner.adopt(value, "qqmusic")
         hydrateFavorites()
     }
@@ -890,21 +894,188 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         }
     }
 
-    fun startLogin(method: String, smallestWidth: Int, oauth: (JSONObject) -> Unit, mobile: (String) -> Unit) = accountAction {
+    fun openPhoneLogin() {
+        if (_phoneLogin.value.open) return
+        _phoneLogin.value = PhoneLoginUi(open = true, countryCode = _phoneLogin.value.countryCode.ifBlank { "86" })
+    }
+
+    fun dismissPhoneLogin() {
+        val state = _phoneLogin.value
+        if (state.busy) return
+        val attempt = state.attemptId
+        _phoneLogin.value = PhoneLoginUi()
+        if (attempt.isNotBlank()) cancelPhoneAttempt(attempt)
+    }
+
+    fun changePhoneNumber() {
+        val state = _phoneLogin.value
+        if (state.busy) return
+        val attempt = state.attemptId
+        _phoneLogin.update { it.copy(attemptId = "", code = "", expiresAtMs = null, resendAtMs = null,
+            securityUrl = "", securityAutoLaunch = false, securityAutoLaunchUsed = false,
+            notice = null, error = null) }
+        if (attempt.isNotBlank()) cancelPhoneAttempt(attempt)
+    }
+
+    fun consumePhoneSecurityAutoLaunch() {
+        _phoneLogin.update {
+            if (!it.securityAutoLaunch && it.securityAutoLaunchUsed) it
+            else it.copy(securityAutoLaunch = false, securityAutoLaunchUsed = true)
+        }
+    }
+
+    fun clearPhoneSecurityAutoLaunch() {
+        _phoneLogin.update { it.copy(securityAutoLaunch = false) }
+    }
+
+    private fun cancelPhoneAttempt(attempt: String) {
+        viewModelScope.launch {
+            runCatching { core.invoke("provider_auth_cancel", provider().put("attemptId", attempt), host = true) }
+            runCatching { refreshAccount() }
+        }
+    }
+
+    fun updatePhoneCountryCode(value: String) {
+        val countryCode = phoneDigits(value, 3)
+        _phoneLogin.update {
+            if (it.countryCode == countryCode) it.copy(error = null)
+            else it.copy(countryCode = countryCode, error = null, securityUrl = "",
+                securityAutoLaunch = false, securityAutoLaunchUsed = false)
+        }
+    }
+
+    fun updatePhoneNumber(value: String) {
+        val phone = phoneDigits(value, 20)
+        _phoneLogin.update {
+            if (it.phone == phone) it.copy(error = null)
+            else it.copy(phone = phone, error = null, securityUrl = "",
+                securityAutoLaunch = false, securityAutoLaunchUsed = false)
+        }
+    }
+    fun updatePhoneCode(value: String) { _phoneLogin.update { it.copy(code = phoneDigits(value, 8), error = null) } }
+
+    fun sendPhoneLoginCode() {
+        val state = _phoneLogin.value
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (_accountBusy.value || state.busy || !state.validPhone || (state.resendAtMs ?: 0L) > now) return
+        val phone = state.normalizedPhone
+        val country = state.normalizedCountryCode ?: return
         val scope = route.value.providerId to route.value.profileId
-        if (route.value.providerId == "qqmusic" && MobileLoginPolicy.shouldUseQqMusicApp(smallestWidth, "qqmusic", method)) {
-            var snapshot = core.objectResult("provider_account_snapshot", provider())
-            if (snapshot.text("state") !in MobileLoginLeaseRegistryStates) snapshot = core.objectResult("provider_auth_start", provider().put("mobile", true), host = true)
-            MobileLoginOwner.adopt(snapshot, "qqmusic")
-            refreshAccount()
-            MobileLoginPolicy.validateLaunchUrl(snapshot.text("launchUrl"))?.let { mobile(it.authorizationUrl) }
-        } else {
-            val prepared = core.objectResult("provider_auth_oauth_prepare", provider(scope.first, scope.second).put("methodId", method), host = true)
-            oauthAttempt = prepared.text("attemptId").takeIf(String::isNotBlank)
-            oauthScope = scope
-            if (oauthAttempt == null) throw CoreFailure("native.login.invalid", "")
-            refreshAccount()
-            try { oauth(prepared) } catch (error: Exception) { finishOAuth(null); throw error }
+        _accountBusy.value = true
+        _phoneLogin.update { it.copy(sending = true, verifying = false, error = null, notice = null, securityUrl = "") }
+        viewModelScope.launch {
+            try {
+                val result = core.objectResult("provider_auth_phone_send",
+                    provider(scope.first, scope.second).put("phone", phone).put("countryCode", country), host = true)
+                when (result.text("status")) {
+                    "sent" -> {
+                        val attempt = result.text("attemptId")
+                        if (attempt.isBlank()) throw CoreFailure("core.protocol", "")
+                        _phoneLogin.update {
+                            it.copy(sending = false, countryCode = country.toString(), phone = phone, attemptId = attempt,
+                                expiresAtMs = if (result.isNull("expiresAtMs")) null else result.optLong("expiresAtMs"),
+                                resendAtMs = android.os.SystemClock.elapsedRealtime() + PHONE_RESEND_INTERVAL_MS,
+                                notice = NativeText(R.string.native_phone_code_sent), error = null)
+                        }
+                    }
+                    "captcha-required" -> {
+                        val securityUrl = safePhoneSecurityUrl(result.text("securityUrl")).orEmpty()
+                        _phoneLogin.update {
+                            it.copy(sending = false, securityUrl = securityUrl,
+                                securityAutoLaunch = securityUrl.isNotBlank() && !it.securityAutoLaunchUsed,
+                                error = NativeText(R.string.native_phone_captcha_required))
+                        }
+                    }
+                    "frequency-limited" -> {
+                        _phoneLogin.update { it.copy(sending = false, attemptId = "", expiresAtMs = null,
+                            resendAtMs = android.os.SystemClock.elapsedRealtime() + PHONE_RATE_LIMIT_COOLDOWN_MS,
+                            error = NativeText(R.string.native_phone_rate_limited)) }
+                    }
+                    else -> throw CoreFailure("core.protocol", "")
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                _phoneLogin.update { it.copy(attemptId = "", expiresAtMs = null, error = phoneLoginErrorText(error)) }
+            } finally {
+                _accountBusy.value = false
+                _phoneLogin.update { it.copy(sending = false) }
+            }
+            runCatching { refreshAccount() }
+        }
+    }
+
+    fun verifyPhoneLoginCode() {
+        val state = _phoneLogin.value
+        if (_accountBusy.value || state.busy || !state.hasAttempt || !state.validCode) return
+        val attempt = state.attemptId
+        val code = phoneDigits(state.code, 8)
+        val scope = route.value.providerId to route.value.profileId
+        _accountBusy.value = true
+        _phoneLogin.update { it.copy(verifying = true, sending = false, error = null, notice = null) }
+        viewModelScope.launch {
+            try {
+                core.invoke("provider_auth_phone_verify",
+                    provider(scope.first, scope.second).put("attemptId", attempt).put("authCode", code), host = true)
+                _phoneLogin.value = PhoneLoginUi(countryCode = state.countryCode)
+                refreshAccount()
+                pageCache.clear()
+                load(refresh = true)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                val keep = phoneAttemptKeepsRetries(error)
+                _phoneLogin.update { it.copy(verifying = false, attemptId = if (keep) it.attemptId else "",
+                    expiresAtMs = if (keep) it.expiresAtMs else null, error = phoneLoginErrorText(error)) }
+                if (!keep) runCatching { refreshAccount() }
+            } finally {
+                _accountBusy.value = false
+                _phoneLogin.update { it.copy(verifying = false) }
+            }
+        }
+    }
+
+    private fun syncPhoneLoginAttempt(account: AccountUi) {
+        val current = _phoneLogin.value
+        if (!current.open) return
+        if (account.authenticated) {
+            _phoneLogin.value = PhoneLoginUi(countryCode = current.countryCode)
+            return
+        }
+        if (current.attemptId.isBlank() || account.attempt == current.attemptId) return
+        _phoneLogin.update {
+            it.copy(attemptId = "", expiresAtMs = null,
+                error = it.error ?: when (account.state) {
+                    "expired" -> NativeText(R.string.native_phone_attempt_expired)
+                    "cancelled" -> NativeText(R.string.native_login_cancelled)
+                    "protocol-error" -> if (account.upstreamCode == 20279) NativeText(R.string.native_login_device_limit) else null
+                    else -> null
+                })
+        }
+    }
+
+    fun startLogin(method: String, oauth: (JSONObject) -> Unit, mobile: (String) -> Unit) = accountAction {
+        val scope = route.value.providerId to route.value.profileId
+        when {
+            MobileLoginPolicy.shouldUseQrLogin(scope.first, method) -> {
+                val snapshot = core.objectResult("provider_auth_start",
+                    provider(scope.first, scope.second).put("mobile", false), host = true)
+                MobileLoginOwner.adopt(snapshot, scope.first)
+                refreshAccount()
+            }
+            MobileLoginPolicy.shouldUseQqMusicApp(scope.first, method) -> {
+                var snapshot = core.objectResult("provider_account_snapshot", provider(scope.first, scope.second))
+                if (snapshot.text("state") !in MobileLoginLeaseRegistryStates) snapshot = core.objectResult("provider_auth_start", provider(scope.first, scope.second).put("mobile", true), host = true)
+                MobileLoginOwner.adopt(snapshot, scope.first)
+                MobileLoginPolicy.validateLaunchUrl(snapshot.text("launchUrl"))?.let { mobile(it.authorizationUrl) }
+                refreshAccount()
+            }
+            else -> {
+                val prepared = core.objectResult("provider_auth_oauth_prepare", provider(scope.first, scope.second).put("methodId", method), host = true)
+                oauthAttempt = prepared.text("attemptId").takeIf(String::isNotBlank)
+                oauthScope = scope
+                if (oauthAttempt == null) throw CoreFailure("native.login.invalid", "")
+                refreshAccount()
+                try { oauth(prepared) } catch (error: Exception) { finishOAuth(null); throw error }
+            }
         }
     }
 
@@ -1407,6 +1578,8 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
     }
 
     companion object {
+        private const val PHONE_RESEND_INTERVAL_MS = 60_000L
+        private const val PHONE_RATE_LIMIT_COOLDOWN_MS = 30_000L
         private val MobileLoginLeaseRegistryStates = setOf("starting-login", "waiting-for-scan", "waiting-for-confirmation")
         fun provider(id: String = "qqmusic") = JSONObject().put("providerId", id)
     }
