@@ -352,9 +352,8 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
 
     fun open(item: CatalogItem) {
         if (item.externalUrl != null) return
-        val target = item.entityTarget
-        val kind = target?.kind ?: item.kind
-        val id = target?.id ?: item.id
+        val kind = item.navigationKind
+        val id = item.navigationId
         navigate(NativeRoute(kind, id,
             playlist = if (kind == "account-playlist") item.json.toString() else "",
             providerId = item.providerId.ifBlank { route.value.providerId }, profileId = item.profileId))

@@ -84,7 +84,10 @@ internal data class CatalogItem(
     val target: CatalogTarget? = CatalogTarget.parse(json.optJSONObject("target"))
     val entityTarget: CatalogTarget.Entity? get() = target as? CatalogTarget.Entity
     val externalUrl: String? get() = (target as? CatalogTarget.External)?.url
-    val navigable: Boolean get() = entityTarget != null || externalUrl != null || kind in setOf("playlist", "album", "artist", "area", "account-playlist", "mv")
+    val navigationKind: String get() = entityTarget?.kind ?: if (kind == "podcast") "album" else kind
+    val navigationId: String get() = entityTarget?.id ?: id
+    val navigable: Boolean get() = entityTarget != null || externalUrl != null ||
+        kind in setOf("playlist", "album", "artist", "area", "account-playlist", "mv", "podcast")
 }
 
 internal data class FeedSection(

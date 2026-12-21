@@ -60,7 +60,10 @@ class NativeCatalogTest {
         assertFalse(page.sections.first { it.tab == "featured" }.cards.single().navigable)
         assertTrue(page.sections.single { it.tab == "categories" }.cards.single().navigable)
         assertTrue(page.sections.single { it.tab == "newMvs" }.cards.single().navigable)
-        assertFalse(page.sections.single { it.tab == "podcasts" }.cards.single().navigable)
+        val podcast = page.sections.single { it.tab == "podcasts" }.cards.single()
+        assertTrue(podcast.navigable)
+        assertEquals("album", podcast.navigationKind)
+        assertEquals("pod", podcast.navigationId)
         assertEquals("s", page.sections.single { it.tab == "newSongs" }.tracks.single().id)
         assertTrue(page.stale)
     }
