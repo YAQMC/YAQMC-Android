@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,6 +66,7 @@ private val SpotlightTextShadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset
 @Composable
 internal fun SpotlightCard(card: CatalogItem, model: NativeViewModel, modifier: Modifier,
     homeArtworkViewport: HomeArtworkViewport?, enabled: Boolean) {
+    val context = LocalContext.current
     val preparingCard by model.preparingCard.collectAsStateWithLifecycle()
     val failedCard by model.failedCard.collectAsStateWithLifecycle()
     val preparing = preparingCard == card.playbackKey
@@ -78,7 +80,7 @@ internal fun SpotlightCard(card: CatalogItem, model: NativeViewModel, modifier: 
             if (track.artists.isNotBlank()) "${track.title} - ${track.artists}" else track.title
         }.orEmpty()
     }
-    fun open() { if (card.continuation != null) model.playCard(card) else model.open(card) }
+    fun open() { if (card.continuation != null) model.playCard(card) else model.open(context, card) }
 
     Box(modifier.aspectRatio(0.75f).clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.scrim)) {
         Artwork(card.artworkImage, Modifier.matchParentSize()

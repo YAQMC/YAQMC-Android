@@ -65,6 +65,35 @@ class NativeCatalogTest {
         assertTrue(page.stale)
     }
 
+    @Test fun discoverFocusCardsUseStructuredTargetsForNavigation() {
+        val page = NativeModels.discover(JSONObject("""{"featured":[
+            {"id":"album-focus","title":"Album focus","target":{"kind":"album","id":"67421058"}},
+            {"id":"web-focus","title":"Web focus","target":{"kind":"url","url":"https://y.qq.com/forest/focus/"}},
+            {"id":"unsafe-focus","title":"Unsafe focus","target":{"kind":"url","url":"https://evil.example/focus"}}
+        ]}"""))
+        val cards = page.sections.single { it.tab == "featured" }.cards
+
+        assertEquals(CatalogTarget.Entity("album", "67421058"), cards[0].entityTarget)
+        assertTrue(cards[0].navigable)
+        assertEquals("https://y.qq.com/forest/focus/", cards[1].externalUrl)
+        assertTrue(cards[1].navigable)
+        assertNull(cards[2].target)
+        assertFalse(cards[2].navigable)
+    }
+
+    @Test fun qqMusicExternalTargetsAllowOnlyHttpsOnYQqCom() {
+        assertTrue(isAllowedQqMusicHttpsUrl("https://y.qq.com/forest/focus/"))
+        assertTrue(isAllowedQqMusicHttpsUrl("https://y.qq.com:443/forest/focus/"))
+        for (url in listOf(
+            "http://y.qq.com/forest/focus/",
+            "https://y.qq.com.evil.example/forest/focus/",
+            "https://qpic.y.qq.com/music_cover.jpg",
+            "https://user@y.qq.com/forest/focus/",
+            "https://y.qq.com:8443/forest/focus/",
+            "javascript:alert(1)",
+        )) assertFalse(url, isAllowedQqMusicHttpsUrl(url))
+    }
+
     @Test fun recommendationEntriesKeepContinuationAndProviderPayload() {
         val page = NativeModels.home(JSONObject("""{"guessSonglist":{"id":"g","tracks":[{"id":"s","provider":{"trackId":"7"}}]},"radarBasedOnSong":"Seed","radarSongs":[{"id":"r"}]}"""))
         assertEquals("guess", page.sections.first().cards.single().continuation)

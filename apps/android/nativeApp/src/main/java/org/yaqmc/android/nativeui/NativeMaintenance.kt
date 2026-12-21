@@ -72,6 +72,11 @@ internal fun openProjectUrl(context: Context, url: String) {
         .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+internal fun openQqMusicUrl(context: Context, url: String) {
+    require(isAllowedQqMusicHttpsUrl(url)) { "Unsupported QQ Music external URL" }
+    openProjectUrl(context, url)
+}
+
 internal const val FEEDBACK_URL = "https://ltzu.top/yaqmc/feedback"
 internal const val GITHUB_ISSUES = "https://github.com/YAQMC/YAQMC-Android/issues/new"
 

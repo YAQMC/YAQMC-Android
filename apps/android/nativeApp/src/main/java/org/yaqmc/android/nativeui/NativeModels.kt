@@ -31,6 +31,39 @@ internal data class Track(val json: JSONObject) {
 
 internal data class EntityLink(val kind: String, val id: String, val title: String, val providerId: String = "qqmusic", val profileId: String = "default")
 
+internal sealed interface CatalogTarget {
+    data class Entity(val kind: String, val id: String) : CatalogTarget
+    data class External(val url: String) : CatalogTarget
+
+    companion object {
+        private val entityKinds = setOf("album", "playlist", "artist", "song", "mv")
+
+        fun parse(value: JSONObject?): CatalogTarget? {
+            if (value == null) return null
+            return when (val kind = value.text("kind")) {
+                in entityKinds -> validTargetId(value.text("id"))?.let { Entity(kind, it) }
+                "url" -> value.text("url").trim().takeIf(::isAllowedQqMusicHttpsUrl)?.let(::External)
+                else -> null
+            }
+        }
+    }
+}
+
+private fun validTargetId(raw: String): String? {
+    val id = raw.trim()
+    return id.takeIf { value ->
+        value.isNotEmpty() && value.none { it.isWhitespace() || Character.isISOControl(it) }
+    }
+}
+
+internal fun isAllowedQqMusicHttpsUrl(value: String): Boolean {
+    if (value.isEmpty() || value.any { it.isWhitespace() || Character.isISOControl(it) }) return false
+    val uri = try { java.net.URI(value) } catch (_: Exception) { return false }
+    if (!uri.isAbsolute || !uri.scheme.equals("https", ignoreCase = true)) return false
+    if (uri.userInfo != null || (uri.port != -1 && uri.port != 443)) return false
+    return uri.host?.lowercase() == "y.qq.com"
+}
+
 internal data class CatalogItem(
     val kind: String,
     val json: JSONObject,
@@ -48,7 +81,10 @@ internal data class CatalogItem(
     val subtitle: String = json.optJSONObject("artist")?.text("name")
         ?: json.optJSONObject("owner")?.text("displayName") ?: json.text("creator", json.text("subtitle", json.text("artist")))
     val playable: Boolean get() = kind in setOf("playlist", "album", "account-playlist")
-    val navigable: Boolean get() = kind in setOf("playlist", "album", "artist", "area", "account-playlist", "mv")
+    val target: CatalogTarget? = CatalogTarget.parse(json.optJSONObject("target"))
+    val entityTarget: CatalogTarget.Entity? get() = target as? CatalogTarget.Entity
+    val externalUrl: String? get() = (target as? CatalogTarget.External)?.url
+    val navigable: Boolean get() = entityTarget != null || externalUrl != null || kind in setOf("playlist", "album", "artist", "area", "account-playlist", "mv")
 }
 
 internal data class FeedSection(

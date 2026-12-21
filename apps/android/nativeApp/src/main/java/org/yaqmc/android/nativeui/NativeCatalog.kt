@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -232,14 +233,16 @@ internal fun SearchField(model: NativeViewModel, route: NativeRoute) {
 
 @Composable
 private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Modifier, homeArtworkViewport: HomeArtworkViewport?, enabled: Boolean) {
+    val context = LocalContext.current
     val preparingCard by model.preparingCard.collectAsStateWithLifecycle()
     val failedCard by model.failedCard.collectAsStateWithLifecycle()
     val preparing = preparingCard == card.playbackKey
     val failure = failedCard?.takeIf { it.first == card.playbackKey }?.second
     val canOpen = enabled && card.navigable && !preparing
+    val openCard = { if (card.continuation != null) model.playCard(card) else model.open(context, card) }
     Column(modifier) {
         Box {
-            Artwork(card.artworkImage, Modifier.fillMaxWidth().aspectRatio(1f).clickable(enabled = canOpen) { if (card.continuation != null) model.playCard(card) else model.open(card) }, homeArtworkViewport)
+            Artwork(card.artworkImage, Modifier.fillMaxWidth().aspectRatio(1f).clickable(enabled = canOpen) { openCard() }, homeArtworkViewport)
             if (failure != null) Text(failure.resolve(), Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(MaterialTheme.colorScheme.errorContainer).padding(start = 8.dp, end = 56.dp, top = 8.dp, bottom = 8.dp)
                 .testTag("card-error-${card.playbackKey}"), color = MaterialTheme.colorScheme.onErrorContainer,
@@ -252,7 +255,7 @@ private fun CatalogCard(card: CatalogItem, model: NativeViewModel, modifier: Mod
                 else Icon(NativeIcons.Play, stringResource(R.string.native_play_card, card.titleText?.resolve() ?: card.title))
             }
         }
-        Text(card.titleText?.resolve() ?: card.title, Modifier.fillMaxWidth().clickable(enabled = canOpen) { if (card.continuation != null) model.playCard(card) else model.open(card) }.padding(top = 8.dp),
+        Text(card.titleText?.resolve() ?: card.title, Modifier.fillMaxWidth().clickable(enabled = canOpen) { openCard() }.padding(top = 8.dp),
             maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
         Text(card.subtitleText?.resolve() ?: card.subtitle, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

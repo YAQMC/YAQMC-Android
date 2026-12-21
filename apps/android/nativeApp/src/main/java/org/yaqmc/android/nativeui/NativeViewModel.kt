@@ -350,9 +350,25 @@ internal class NativeViewModel(application: Application, val core: NativeCoreApi
         return true
     }
 
-    fun open(item: CatalogItem) = navigate(NativeRoute(item.kind, item.id,
-        playlist = if (item.kind == "account-playlist") item.json.toString() else "",
-        providerId = item.providerId.ifBlank { route.value.providerId }, profileId = item.profileId))
+    fun open(item: CatalogItem) {
+        if (item.externalUrl != null) return
+        val target = item.entityTarget
+        val kind = target?.kind ?: item.kind
+        val id = target?.id ?: item.id
+        navigate(NativeRoute(kind, id,
+            playlist = if (kind == "account-playlist") item.json.toString() else "",
+            providerId = item.providerId.ifBlank { route.value.providerId }, profileId = item.profileId))
+    }
+
+    fun open(context: Context, item: CatalogItem) {
+        val url = item.externalUrl
+        if (url == null) {
+            open(item)
+            return
+        }
+        try { openQqMusicUrl(context, url) }
+        catch (_: Exception) { _message.value = NativeText(R.string.native_action_failed) }
+    }
 
     fun search(query: String, kind: String = _route.value.searchKind) {
         val next = NativeRoute("search", query = query.trim(), searchKind = kind, providerId = route.value.providerId, profileId = route.value.profileId)
