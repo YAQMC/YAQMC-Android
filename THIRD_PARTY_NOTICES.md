@@ -4,15 +4,18 @@
 
 当前应用使用 Kotlin / Compose 原生界面与 Rust Core。各版本的对应源码资料维护实际依赖清单、精确版本、来源、适用许可证和保留的声明，见[对应源码交付政策](CORRESPONDING_SOURCE_POLICY.md)。历史 Web / 桌面组件的声明在下文保留，不表示它们仍包含在当前 APK 中。
 
-- Rust 依赖以发布提交的 `Cargo.lock` 为准，随源码保留各包的许可证和版权声明；`qqmusic-api` 精确固定到下文记录的 `qm-api-rs` 提交。
-- Android 运行时的 AndroidX、Kotlin、协程、Guava 及 JetBrains 注解依赖采用 Apache-2.0；精确坐标、POM（含父 POM）、源码和适用声明随依赖清单交付。
+- Rust 依赖以发布提交的 `Cargo.lock` 为准，随源码保留各包的许可证和版权声明。当前原生 Android 的 `Cargo.lock` 固定 `qqmusic-api` 为 `qm-api-rs` 提交 `840d584f085b65e67a4d919eeb8dc26add149254`，并固定共享 `YAQMC` 层为 `b214fc48c437bf458d0b09a168788d5bd438d287`。
+- Android 运行时的 AndroidX、Jetpack Compose、Media3 / ExoPlayer、Kotlin、协程、Coil、OkHttp、Guava 及 JetBrains 注解依赖采用 Apache-2.0；精确坐标、POM（含父 POM）、源码和适用声明随依赖清单交付。
+- `com.materialkolor:material-color-utilities:4.0.5` 用于莫奈动态取色，采用 MIT 许可证；来源与精确依赖随源码清单保留。
+- `io.github.proify.lyricon:provider:0.1.85` 用于状态栏歌词，来源于 [Lyricon API](https://github.com/tomakino/lyricon-api)，采用 Apache-2.0 许可证；状态栏歌词默认关闭。
+- `dev.yaqmc:amll-android` 用于原生歌词渲染，采用 AGPL-3.0-only；[许可证正文](apps/android/nativeApp/src/main/assets/licenses/amll-AGPL-3.0.txt)随 APK 保留，CI 通过固定提交构建该依赖。
 - 应用内的按钮与播放控制等图标（`NativeIcons.kt` 及 `ic_oauth_*.xml`）来自 [Material Symbols Rounded](https://fonts.google.com/icons)，Copyright Google LLC，采用 Apache-2.0；仅将官方 24px SVG 路径转换为 Compose ImageVector / Android VectorDrawable，[许可证正文](apps/android/nativeApp/src/main/assets/licenses/material-symbols-Apache-2.0.txt)随 APK 保留。
 - `androidx.graphics:graphics-path:1.0.1` 包含 C++ / JNI 实现，除 sources JAR 外，源码附件另保留[官方发布记录](https://developer.android.com/jetpack/androidx/releases/graphics#graphics-path-1.0.1)所指提交 `8a05a22af450d589ef911d772a001a49dcb05b71` 的完整模块源码，适用 Apache-2.0。
 - `rustls:rustls-platform-verifier:0.1.1` 的 AAR 随 `rustls-platform-verifier-android` crate 提供，适用 MIT 或 Apache-2.0。源码附件另包含[上游 0.1.1 版本提交](https://github.com/rustls/rustls-platform-verifier/commit/da3d9c36f48fb9f8f97e94f132fdab67ab0fc75b)中的 Android 工程及两份许可证正文。
 - Guava 的 `listenablefuture:9999.0-empty-to-avoid-conflict-with-guava` 是不含类文件的冲突占位 JAR；保留其空归档、POM 与父 POM 许可说明。
 
 YAQMC's production QMC/mflac decryptor delegates to the pinned `qm-api-rs`
-revision `7d0f6e18b1d1d89a06cc5964e9c057acb0926ea5`, which independently
+revision `840d584f085b65e67a4d919eeb8dc26add149254`, which independently
 adapts cipher behavior from the MIT-licensed project below. Upstream files were
 not vendored. Protocol-only research references, including GPL/LGPL and
 unlicensed repositories, are recorded in
@@ -25,7 +28,7 @@ Source: <https://github.com/amll-dev/applemusic-like-lyrics>
 
 Packages: `@applemusic-like-lyrics/core` / `react` `0.5.2`。旧版 Android 插件场景曾复用 YAQMC 上游的 React 场景与原版 AMLL 歌词播放器；当前构建已移除该插件运行时和对应 npm 依赖，普通歌词页由原生 Compose 与 `amll-android` 实现。
 
-License: GNU Affero General Public License version 3 only (`AGPL-3.0-only`). These official packages were used by historical desktop and Android plugin renderers without local modification. The [amll-android license notice](apps/android/nativeApp/src/main/assets/licenses/amll-AGPL-3.0.txt) remains in the APK for the native lyrics dependency; distributors must continue to satisfy the GPLv3/AGPLv3 obligations described in [docs/lyrics.md](https://github.com/YAQMC/YAQMC-Android/blob/b0b5acf9d91ebb5e677ee6a95b38318faa558e15/docs/lyrics.md#amll-decision).
+License: GNU Affero General Public License version 3 only (`AGPL-3.0-only`). These official packages were used by historical desktop and Android plugin renderers without local modification. Current native lyrics use the separately pinned `amll-android` dependency; its [license notice](apps/android/nativeApp/src/main/assets/licenses/amll-AGPL-3.0.txt) remains in the APK, and distributors must continue to satisfy the applicable GPLv3/AGPLv3 obligations for both the historical packages and the native lyrics dependency.
 
 `mzj3920/qqmusic-decrypt`, AynaLivePlayer/miaosic, and official QQ Music Electron ASAR contents are **not**
 in-tree YAQMC sources. The `mzj3920` and ASAR claims were removed from the current pinned `qm-api-rs` revision;

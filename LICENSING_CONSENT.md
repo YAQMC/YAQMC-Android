@@ -24,8 +24,10 @@ The complete audit state is in
 [docs/release/provenance.md](docs/release/provenance.md).
 The typed maintainer-approval digest is
 [docs/release/licensing-consent-record.json](docs/release/licensing-consent-record.json).
-The linked `qm-api-rs` (`qqmusic-api`) crate is covered by its separate
-[provenance record](docs/release/qm-api-rs-provenance.md).
+The linked `qm-api-rs` (`qqmusic-api`) crate has a separate historical
+[provenance record](docs/release/qm-api-rs-provenance.md); the current native Android pins
+and release source-delivery requirements are recorded in
+[CORRESPONDING_SOURCE_POLICY.md](CORRESPONDING_SOURCE_POLICY.md).
 
 ## Maintainer records
 

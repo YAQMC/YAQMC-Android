@@ -6,7 +6,7 @@
 
 | 资料                                                        | 维护内容                                                 |
 | ----------------------------------------------------------- | -------------------------------------------------------- |
-| [README](../README.md)                                      | 面向使用者的定位、真机截图、功能亮点、下载安装与反馈入口 |
+| [README](../README.md)                                      | 面向使用者的定位、主要功能、下载安装与反馈入口           |
 | 本开发指南                                                  | 开发全流程、实现原则、工程结构、工具、验证与发布要求     |
 | 开发计划（仅本机）                                          | 开发方向、当前重点、Bug、功能需求、技术维护及待讨论事项  |
 | [Releases](https://github.com/YAQMC/YAQMC-Android/releases) | 各个已发布版本的变化和安装包                             |
@@ -54,7 +54,7 @@
 
 明显的界面调整先完成本地实现、必要检查，并向用户展示应用实际运行截图；截图确认后，再生成候选安装包。构建用于本地检查的 debug 或测试 APK 属于开发过程，供用户覆盖更新的签名候选包遵循此顺序。
 
-界面检查按影响覆盖常规尺寸、小屏、横屏、深浅主题、较大字号与控件可达性；涉及手势和动画时检查实际操作和过渡过程。README 使用真机运行截图。
+界面检查按影响覆盖常规尺寸、小屏、横屏、深浅主题、较大字号与控件可达性；涉及手势和动画时检查实际操作和过渡过程。需要在 README 展示界面时，使用当前版本的真机运行截图；界面变化后同步替换或移除旧截图。
 
 需要手机体验时给出版本、安装包位置、具体操作和期望结果；使用手机测试前说明预计占用时间、辅助应用和临时设备设置。短测试集中完成，长期后台等观察结合正常使用安排，临时设置按约定恢复。
 
@@ -86,14 +86,14 @@
 在 `apps/android` 目录执行：
 
 ```bash
-./gradlew :nativeApp:assembleDebug
+bash ./gradlew :nativeApp:assembleDebug
 ```
 
-Windows PowerShell 使用 `./gradlew.bat`。输出为 `nativeApp/build/outputs/apk/debug/nativeApp-debug.apk`，包名 `org.yaqmc.android`。配置了发布签名后，`debug` 直接复用该签名，可以覆盖已安装的正式版；未配置发布签名的 CI 或第三方环境回退到 Android 默认调试签名，因此不能覆盖正式版。
+Windows PowerShell 使用 `.\gradlew.bat`。输出为 `nativeApp/build/outputs/apk/debug/nativeApp-debug.apk`，包名 `org.yaqmc.android`。配置了发布签名后，`debug` 直接复用该签名，可以覆盖已安装的正式版；未配置发布签名的 CI 或第三方环境回退到 Android 默认调试签名，因此不能覆盖正式版。
 
 Gradle 从 `apps/android/version.properties` 读取版本，从 Git 读取源码提交，并自动调用 cargo-ndk 构建、打包当前 ABI 的 Rust Core。只改 Kotlin 时复用未变化的 Core；执行 Clean 后会重新编译。Studio 构建无需手动复制 `.so`。
 
-`dev.yaqmc:amll-android` 在本地由同级 `amll-android` 仓库执行 `./gradlew :amll:publishReleasePublicationToMavenLocal` 提供；Android CI 通过 [prepare-amll-dependency.sh](../scripts/prepare-amll-dependency.sh) 从固定提交构建并发布到 Runner 的 Maven Local。
+`dev.yaqmc:amll-android` 在本地由同级 `amll-android` 仓库执行 `bash ./gradlew :amll:publishReleasePublicationToMavenLocal` 提供；Android CI 通过 [prepare-amll-dependency.sh](../scripts/prepare-amll-dependency.sh) 从固定提交构建并发布到 Runner 的 Maven Local。
 
 使用 Android Studio 时，可使用共享运行配置：
 
@@ -114,21 +114,24 @@ Gradle 从 `apps/android/version.properties` 读取版本，从 Git 读取源码
 
 ## 工程结构
 
-| 目录                     | 内容                                         |
-| ------------------------ | -------------------------------------------- |
-| `apps/android/nativeApp` | Kotlin / Compose 界面、Android 宿主和测试    |
-| `crates/yaqmc-android`   | Rust JNI 桥接，锁定引用共享 Rust 层          |
-| `YAQMC` 共享 Rust 层     | 协议、Core、提供器与 QQ 音乐实现（固定提交） |
-| `assets`                 | 品牌资源                                     |
-| `scripts`、`tools/checks`、`.github` | 可选构建工具和仓库校验             |
-| `docs`                   | 协议、许可证与来源资料                       |
+| 目录 | 内容 |
+| --- | --- |
+| `apps/android/nativeApp` | Kotlin / Compose / M3E 界面、Android 宿主、Media3 播放与测试 |
+| `crates/yaqmc-android` | Rust JNI 桥接，锁定引用共享 Rust 层 |
+| `YAQMC` 共享 Rust 层 | Core、提供器接口与 QQ 音乐实现（固定提交） |
+| `qm-api-rs` | 由 QM API 依赖与 `Cargo.lock` 固定的 QQ 音乐接口实现 |
+| `amll-android`、Lyricon | 原生歌词渲染与状态栏歌词输出 |
+| `assets` | 品牌资源 |
+| `scripts`、`tools/checks`、`.github` | 可选构建工具和仓库校验 |
+| `docs` | 协议、许可证与来源资料 |
 
 Android Kotlin 源码位于 `nativeApp/src/main/java/org/yaqmc/android/`：
 
 - `nativeui/`：Compose 页面、状态和偏好；`NativeApp` 组织导航，`NativeViewModel` 协调请求。
 - `core/`：Core 生命周期、JNI 宿主、登录协调与凭据保存。
 - `media/`：系统媒体会话、通知、音频焦点与后台服务。
-- `update/`：版本检查；`OAuthActivity` 承接授权登录。
+- `update/`：版本检查。
+- `OAuthActivity`、`PhoneSecurityVerificationActivity`：隔离的网页授权与手机号安全验证。
 
 当前 Android 工程不包含 TS/JS 插件运行时。旧版插件管理、WebView 场景、前端源码及其打包产物已移除，Android 构建也未启用共享 Core 的 `plugins` feature。后续插件系统将在 Kotlin / Rust 原生技术栈上重新设计。工程构建、校验和发布也不依赖 Node.js 或 npm，统一使用 Gradle/Kotlin、shell 与现有 JDK/Rust 工具链。
 
@@ -154,7 +157,7 @@ Kotlin 界面经 JNI 调用 Rust Core。Rust 维护实际播放状态与时钟�
 Android 单元测试和静态检查，在 Gradle 工程目录运行：
 
 ```bash
-./gradlew :nativeApp:testDebugUnitTest :nativeApp:lintDebug
+bash ./gradlew :nativeApp:testDebugUnitTest :nativeApp:lintDebug
 ```
 
 Rust 和仓库检查，在仓库根目录运行：
@@ -175,7 +178,7 @@ bash scripts/repository-check.sh checkRepository
 离线界面回归在 API 30 / 35 的 x86_64 模拟器运行。启动目标模拟器后使用 Studio 的“模拟器离线界面测试”，或在 Gradle 工程目录执行：
 
 ```bash
-./gradlew :nativeApp:connectedDebugAndroidTest -Pyaqmc.offlineUiTests=1 -Pyaqmc.nativeAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=org.yaqmc.android.nativeui.NativePlaybackTest,org.yaqmc.android.nativeui.NativePersonalizationUiTest,org.yaqmc.android.nativeui.NativeMaintenanceUiTest,org.yaqmc.android.nativeui.NativeCatalogStateTest,org.yaqmc.android.nativeui.NativeExperienceUiTest
+bash ./gradlew :nativeApp:connectedDebugAndroidTest -Pyaqmc.offlineUiTests=1 -Pyaqmc.nativeAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=org.yaqmc.android.nativeui.NativePlaybackTest,org.yaqmc.android.nativeui.NativePersonalizationUiTest,org.yaqmc.android.nativeui.NativeMaintenanceUiTest,org.yaqmc.android.nativeui.NativeCatalogStateTest,org.yaqmc.android.nativeui.NativeExperienceUiTest
 ```
 
 该配置使用 `NativeOfflineTestRunner`，不初始化真实 Core。CI 的离线 APK 不包含 Rust Core，只能测试界面，不能日常听歌。真实 x86_64 播放另需安装 Rust target `x86_64-linux-android`，使用 `-Pyaqmc.nativeAbi=x86_64` 构建正常变体。
@@ -222,8 +225,8 @@ GitHub Release 的附件只放 APK。安装包和构建记录保存在 `release-
 ```bash
 "$HOME/miniforge/envs/homepage/bin/python" \
   /opt/homepage/current/deploy/publish-yaqmc.py \
-  /path/to/YAQMC-Android-0.1.6-arm64-v8a.apk \
-  --version 0.1.6 \
+  /path/to/YAQMC-Android-0.2.0-arm64-v8a.apk \
+  --version 0.2.0 \
   --date YYYY-MM-DD \
   --sha256 RELEASE_SHA256 \
   --notes-file /path/to/release-notes.txt

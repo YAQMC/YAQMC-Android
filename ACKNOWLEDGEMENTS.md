@@ -11,9 +11,10 @@ YAQMC-Android 是 YAQMC 的 Android 原生版，面向日常听歌进行精简�
   源代码；YAQMC 的 Rust 实现与测试独立完成。
 - **[amll-dev/applemusic-like-lyrics](https://github.com/amll-dev/applemusic-like-lyrics)** — 歌词时间轴、
   间奏呈现与动态层次的实现来源。已退出的旧 Web 界面和 Android 插件场景曾使用官方发布的
-  `@applemusic-like-lyrics/core` 与 `@applemusic-like-lyrics/react` `0.5.2` 包；该版本采用
-  `AGPL-3.0-only`。当前 Android 歌词使用 `amll-android`。许可证与发布义务见
-  [歌词文档](https://github.com/YAQMC/YAQMC-Android/blob/b0b5acf9d91ebb5e677ee6a95b38318faa558e15/docs/lyrics.md#amll-decision)。
+  `@applemusic-like-lyrics/core` 与 `@applemusic-like-lyrics/react` `0.5.2` 包，该版本采用
+  `AGPL-3.0-only`。当前 Android 歌词由 [YAQMC/amll-android](https://github.com/YAQMC/amll-android)
+  提供的 `dev.yaqmc:amll-android` 实现，适用 `AGPL-3.0-only`，许可证正文随 APK 保留在
+  [amll-AGPL-3.0.txt](apps/android/nativeApp/src/main/assets/licenses/amll-AGPL-3.0.txt)。
 - **OpenAI Codex** — 协助工程实现、测试设计、代码审查、文档整理和发布流程。
 
 ## 互操作研究
@@ -39,7 +40,6 @@ YAQMC 在各自许可证允许的范围内独立适配了以下项目公开的�
 
 ## 核心生态
 
-感谢 Kotlin、Jetpack Compose、AndroidX / Media3、Coil、Rust 和 Rodio/CPAL 及其维护者。也感谢曾支撑旧版界面的 Electron、Chromium、React、i18next 和旧版桌面宿主的
-Tauri、WebKitGTK 与 WebView2 维护者；这些历史贡献仍是 YAQMC 演进的一部分。
+感谢 Kotlin、Jetpack Compose、AndroidX / Media3、Coil、OkHttp、MaterialKolor、[Lyricon](https://github.com/tomakino/lyricon-api)、Material Symbols、Rust 和 Rodio/CPAL 及其维护者。也感谢曾支撑旧版界面的 Electron、Chromium、React、i18next 和旧版桌面宿主的 Tauri、WebKitGTK 与 WebView2 维护者；这些历史贡献仍是 YAQMC 演进的一部分。
 
 如有遗漏或归属不准确，请提交 Issue，但不要在 Issue 中粘贴账号 Cookie、token、ekey 或其他秘密。

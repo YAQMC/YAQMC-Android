@@ -10,7 +10,7 @@ YAQMC-Android 沿用 YAQMC 的 `GPL-3.0-or-later` 许可证。公开预览与正
 
 - 最终发布提交的 Kotlin / Compose 界面、Android 宿主、Rust workspace、资源、协议样本，以及构建和检查所需的脚本。
 - 该提交的 `Cargo.toml` / `Cargo.lock`、Gradle 配置与 wrapper、版本文件、构建说明、签名配置示例、许可证、版权声明和来源记录。不交付私有签名文件、账号数据或本机路径配置。
-- 实际链接的 `qm-api-rs` 精确版本源码。目前 `qqmusic-api` 固定为 `7d0f6e18b1d1d89a06cc5964e9c057acb0926ea5`，发布时同时核对提供器 manifest 和 `Cargo.lock`。
+- 实际链接的共享 Rust 与 `qm-api-rs` 精确版本源码。当前 `crates/yaqmc-android/Cargo.toml` 与 `Cargo.lock` 固定 YAQMC 共享层为 `b214fc48c437bf458d0b09a168788d5bd438d287`，`qqmusic-api` 为 `840d584f085b65e67a4d919eeb8dc26add149254`；发布时同时核对提供器 manifest 和 `Cargo.lock`。
 - 按实际 Rust / Maven 解析结果整理的依赖清单、适用许可证与声明，以及需要交付的依赖对应源码；保留精确版本、来源与构建所需修改。不能只列直接依赖，也不能以一个上游仓库链接代替应交付的源码。
 
 当前 APK 不包含 Electron、Capacitor 或 TS/JS 插件运行时；工程构建、检查和发布也不依赖 Node.js 或 npm。源码归档应包含构建与检查所需的 Gradle/Cargo 配置、`apps/android/version.properties`、shell 脚本和 `tools/checks`。
@@ -32,7 +32,7 @@ Rust 可使用 Cargo 自带的 `vendor --locked --versioned-dirs` 收集精确�
 
 发布前重新读取归档，核对其中的版本、锁文件、许可证、构建入口与清单哈希。源码应与 APK 相符，缺少应交付的源码时不发布二进制。
 
-来源台账保留历史审计快照；校验通过表示台账规则通过，不自动涵盖后续新增代码或依赖。当前原生 Android 的依赖汇总和源码归档仍需按上述要求完成。源码交付也不替代缺失的版权许可或第三方归属核对。
+来源台账保留历史审计快照；校验通过表示台账规则通过，不自动涵盖后续新增代码或依赖。每次发布原生 Android 版本前，依赖汇总和源码归档须按上述要求完成并核对。源码交付也不替代缺失的版权许可或第三方归属核对。
 
 ## 历史二进制
 
