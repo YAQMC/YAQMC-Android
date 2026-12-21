@@ -18,5 +18,5 @@ serde_json = "1"
 tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 # Shared Core/Provider crates live in YAQMC/YAQMC and are pinned per release.
-yaqmc-core = { git = "https://github.com/YAQMC/YAQMC.git", rev = "b214fc48c437bf458d0b09a168788d5bd438d287", default-features = false, features = ["protected-hls"] }
-yaqmc-protocol = { git = "https://github.com/YAQMC/YAQMC.git", rev = "b214fc48c437bf458d0b09a168788d5bd438d287" }
+yaqmc-core = { git = "https://github.com/YAQMC/YAQMC.git", rev = "91cbe3e0fa2b8cd2b6024f1f5a5d4f357c5ef7e1", default-features = false, features = ["protected-hls"] }
+yaqmc-protocol = { git = "https://github.com/YAQMC/YAQMC.git", rev = "91cbe3e0fa2b8cd2b6024f1f5a5d4f357c5ef7e1" }

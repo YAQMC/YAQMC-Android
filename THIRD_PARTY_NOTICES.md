@@ -4,7 +4,7 @@
 
 当前应用使用 Kotlin / Compose 原生界面与 Rust Core。各版本的对应源码资料维护实际依赖清单、精确版本、来源、适用许可证和保留的声明，见[对应源码交付政策](CORRESPONDING_SOURCE_POLICY.md)。历史 Web / 桌面组件的声明在下文保留，不表示它们仍包含在当前 APK 中。
 
-- Rust 依赖以发布提交的 `Cargo.lock` 为准，随源码保留各包的许可证和版权声明。当前原生 Android 的 `Cargo.lock` 固定 `qqmusic-api` 为 `qm-api-rs` 提交 `840d584f085b65e67a4d919eeb8dc26add149254`，并固定共享 `YAQMC` 层为 `b214fc48c437bf458d0b09a168788d5bd438d287`。
+- Rust 依赖以发布提交的 `Cargo.lock` 为准，随源码保留各包的许可证和版权声明。当前原生 Android 的 `Cargo.lock` 固定 `qqmusic-api` 为 `qm-api-rs` 提交 `2ebb8d6324e72a3130890831fa0d6b6c750a89fe`，并固定共享 `YAQMC` 层为 `91cbe3e0fa2b8cd2b6024f1f5a5d4f357c5ef7e1`。
 - Android 运行时的 AndroidX、Jetpack Compose、Media3 / ExoPlayer、Kotlin、协程、Coil、OkHttp、Guava 及 JetBrains 注解依赖采用 Apache-2.0；精确坐标、POM（含父 POM）、源码和适用声明随依赖清单交付。
 - `com.materialkolor:material-color-utilities:4.0.5` 用于莫奈动态取色，采用 MIT 许可证；来源与精确依赖随源码清单保留。
 - `io.github.proify.lyricon:provider:0.1.85` 用于状态栏歌词，来源于 [Lyricon API](https://github.com/tomakino/lyricon-api)，采用 Apache-2.0 许可证；状态栏歌词默认关闭。
@@ -15,7 +15,7 @@
 - Guava 的 `listenablefuture:9999.0-empty-to-avoid-conflict-with-guava` 是不含类文件的冲突占位 JAR；保留其空归档、POM 与父 POM 许可说明。
 
 YAQMC's production QMC/mflac decryptor delegates to the pinned `qm-api-rs`
-revision `840d584f085b65e67a4d919eeb8dc26add149254`, which independently
+revision `2ebb8d6324e72a3130890831fa0d6b6c750a89fe`, which independently
 adapts cipher behavior from the MIT-licensed project below. Upstream files were
 not vendored. Protocol-only research references, including GPL/LGPL and
 unlicensed repositories, are recorded in
