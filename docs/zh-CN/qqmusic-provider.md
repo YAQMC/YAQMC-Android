@@ -1,6 +1,6 @@
 # QQ 音乐提供器
 
-本文说明当前原生 Android 客户端的接入结构、功能边界与维护入口。工程构建与发布流程见[开发指南](../development.md)，共享 Rust 层的精确版本以 [Cargo manifest](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/Cargo.toml) 和 [Cargo.lock](../../Cargo.lock) 为准。当前 `0.2.0` 锁定的依赖为：
+本文说明当前原生 Android 客户端的接入结构、功能边界与维护入口。工程构建与发布流程见[开发指南](../development.md)，共享 Rust 层的精确版本以 [Cargo manifest](https://github.com/YAQMC/YAQMC/blob/main/crates/yaqmc-provider-qqmusic/Cargo.toml) 和 [Cargo.lock](../../Cargo.lock) 为准。当前 `0.2.1` 锁定的依赖为：
 
 - YAQMC Core / Provider：`91cbe3e0fa2b8cd2b6024f1f5a5d4f357c5ef7e1`
 - `qm-api-rs`（`qqmusic-api`）：`2ebb8d6324e72a3130890831fa0d6b6c750a89fe`
